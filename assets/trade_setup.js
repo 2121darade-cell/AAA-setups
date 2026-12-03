@@ -9,6 +9,7 @@ const TradeSetupModule = (function () {
     signals: [],
     filteredSignals: [],
     activeFilter: 'ALL',
+    statusFilter: 'ALL',
     searchQuery: '',
     selectedDate: '',
     availableDates: [],
@@ -395,12 +396,62 @@ const TradeSetupModule = (function () {
     return Array.from(new Set((state.signals || []).map(s => (s.Symbol || s.symbol || '').toUpperCase().trim()).filter(Boolean)));
   }
 
+  function updateStatusFilterUI() {
+    const sel = document.getElementById('tsStatusSelect');
+    const btn = document.getElementById('tsBtnStatusFilter');
+    const lbl = document.getElementById('tsSelectedStatusLabel');
+    const isEn = window.I18N && window.I18N.getLang() === 'en';
+    const signals = state.signals || [];
+
+    const cntAll = signals.length;
+    const cntTp1 = signals.filter(s => s.Status === 'TARGET_1_HIT').length;
+    const cntTp2 = signals.filter(s => s.Status === 'TARGET_2_HIT').length;
+    const cntSl = signals.filter(s => s.Status === 'SL_HIT').length;
+
+    const labels = {
+      ALL: isEn ? 'All Outcomes' : 'सर्व निकाल',
+      TARGET_1_HIT: isEn ? '✅ Take Profit 1 Hit' : '✅ टार्गेट १ हिट',
+      TARGET_2_HIT: isEn ? '🎯 Take Profit 2 Hit' : '🎯 टार्गेट २ हिट',
+      SL_HIT: isEn ? '🛑 SL Hit' : '🛑 स्टॉप लॉस हिट'
+    };
+
+    if (sel) {
+      const opts = sel.options;
+      for (let i = 0; i < opts.length; i++) {
+        const val = opts[i].value;
+        if (val === 'ALL') opts[i].textContent = `${labels.ALL} (${cntAll})`;
+        else if (val === 'TARGET_1_HIT') opts[i].textContent = `${labels.TARGET_1_HIT} (${cntTp1})`;
+        else if (val === 'TARGET_2_HIT') opts[i].textContent = `${labels.TARGET_2_HIT} (${cntTp2})`;
+        else if (val === 'SL_HIT') opts[i].textContent = `${labels.SL_HIT} (${cntSl})`;
+      }
+      sel.value = state.statusFilter || 'ALL';
+    }
+
+    if (lbl) {
+      const cur = state.statusFilter || 'ALL';
+      const curCount = cur === 'TARGET_1_HIT' ? cntTp1 : (cur === 'TARGET_2_HIT' ? cntTp2 : (cur === 'SL_HIT' ? cntSl : cntAll));
+      lbl.textContent = cur === 'ALL' ? labels.ALL : `${labels[cur]} (${curCount})`;
+    }
+
+    if (btn) {
+      btn.classList.toggle('status-filter-active', state.statusFilter && state.statusFilter !== 'ALL');
+    }
+  }
+
   function filterAndRenderSignals() {
     let filtered = state.signals.slice();
     if (state.activeFilter === 'BUY') filtered = filtered.filter(s => s.Type === 'BUY');
     else if (state.activeFilter === 'SELL') filtered = filtered.filter(s => s.Type === 'SELL');
     else if (state.activeFilter === 'INDEX') filtered = filtered.filter(s => s.Category === 'INDEX');
     else if (state.activeFilter === 'STOCKS') filtered = filtered.filter(s => s.Category === 'STOCK' || s.Category === 'MCX');
+
+    if (state.statusFilter === 'TARGET_1_HIT') {
+      filtered = filtered.filter(s => s.Status === 'TARGET_1_HIT');
+    } else if (state.statusFilter === 'TARGET_2_HIT') {
+      filtered = filtered.filter(s => s.Status === 'TARGET_2_HIT');
+    } else if (state.statusFilter === 'SL_HIT') {
+      filtered = filtered.filter(s => s.Status === 'SL_HIT');
+    }
 
     if (state.searchQuery) {
       filtered = filtered.filter(s => s.Symbol.toLowerCase().includes(state.searchQuery));
@@ -419,11 +470,23 @@ const TradeSetupModule = (function () {
     if (cIdx) cIdx.textContent = state.signals.filter(s => s.Category === 'INDEX').length;
     if (cStk) cStk.textContent = state.signals.filter(s => s.Category !== 'INDEX').length;
 
+    updateStatusFilterUI();
+
     const container = document.getElementById('tsSignalsContainer');
     if (!container) return;
 
     if (filtered.length === 0) {
       const isEn = window.I18N && window.I18N.getLang() === 'en';
+      if (state.statusFilter && state.statusFilter !== 'ALL' && state.signals.length > 0) {
+        container.innerHTML = `
+          <div class="ts-empty-state">
+            <div class="ts-empty-icon">🎯</div>
+            <h3>${isEn ? 'No Trades Match This Outcome Filter' : 'या निकाल फिल्टरमध्ये कोणतेही ट्रेड्स आढळले नाहीत'}</h3>
+            <p>${isEn ? 'Try switching the outcome dropdown back to "All Outcomes" or selecting another session date.' : 'कृपया निकाल फिल्टर पुन्हा "सर्व निकाल" निवडा किंवा दुसरी सत्र तारीख तपासा.'}</p>
+          </div>
+        `;
+        return;
+      }
       container.innerHTML = `
         <div class="ts-empty-state">
           <div class="ts-empty-icon">🔍</div>
@@ -834,6 +897,14 @@ const TradeSetupModule = (function () {
     isInitialized = true;
 
     // Event listeners
+    const statusSelect = document.getElementById('tsStatusSelect');
+    if (statusSelect) {
+      statusSelect.addEventListener('change', (e) => {
+        state.statusFilter = e.target.value || 'ALL';
+        filterAndRenderSignals();
+      });
+    }
+
     const dateSelect = document.getElementById('tsDateSelect');
     if (dateSelect) {
       dateSelect.addEventListener('change', (e) => {

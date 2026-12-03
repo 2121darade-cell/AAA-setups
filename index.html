@@ -352,6 +352,21 @@
         </div>
 
         <div class="ts-actions-group">
+          <!-- Outcome / Status Filter Dropdown (Target 1 Hit, Target 2 Hit, SL Hit) -->
+          <div class="ts-date-picker-wrap ts-status-picker-wrap" id="tsStatusPickerWrap" style="position:relative; display:inline-flex; align-items:center;">
+            <button id="tsBtnStatusFilter" class="ts-btn-secondary" title="निकाल फिल्टर (Filter by Outcome)" style="display:flex; align-items:center; gap:6px;">
+              <span style="font-size:14px;">🎯</span>
+              <span id="tsSelectedStatusLabel" data-i18n="ts_status_all">सर्व निकाल</span>
+              <span style="font-size:9px; opacity:0.7;">▼</span>
+            </button>
+            <select id="tsStatusSelect" class="ts-date-dropdown" title="निकाल फिल्टर (Filter by Outcome)">
+              <option value="ALL" selected data-i18n="ts_status_all">सर्व निकाल (All Outcomes)</option>
+              <option value="TARGET_1_HIT" data-i18n="ts_status_tp1">✅ टार्गेट १ हिट (Take Profit 1 Hit)</option>
+              <option value="TARGET_2_HIT" data-i18n="ts_status_tp2">🎯 टार्गेट २ हिट (Take Profit 2 Hit)</option>
+              <option value="SL_HIT" data-i18n="ts_status_sl">🛑 स्टॉप लॉस हिट (SL Hit)</option>
+            </select>
+          </div>
+
           <!-- Calendar Date Selector for Historical / Today Sessions -->
           <div class="ts-date-picker-wrap" style="position:relative; display:inline-flex; align-items:center;">
             <button id="tsBtnCalendar" class="ts-btn-secondary" title="तारीख निवडा (Select Session Date)" style="display:flex; align-items:center; gap:6px;">
