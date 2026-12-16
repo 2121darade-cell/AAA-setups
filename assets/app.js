@@ -240,8 +240,31 @@ const AuthEngine = {
   isAdminLoggedIn: false,
   checkInterval: null,
   eventSource: null,
+  _appDataStarted: false,
+
+  isAuthenticated() {
+    const user = getCurrentUser();
+    if (!user || user.status !== 'APPROVED') return false;
+    if (user.role !== 'ADMIN' && user.expiresAt && Date.now() > user.expiresAt) return false;
+    return true;
+  },
+
+  lockAccess() {
+    document.body.classList.add('auth-locked');
+    const vw = document.getElementById('viewsWrapper') || document.querySelector('.views-wrapper');
+    if (vw) {
+      vw.style.filter = 'blur(14px)';
+      vw.style.pointerEvents = 'none';
+    }
+    const closeBtn = document.getElementById('btnCloseAuthModal');
+    if (closeBtn) closeBtn.style.display = 'none';
+    const btnLogin = document.getElementById('btnHeaderLogin');
+    if (btnLogin) btnLogin.style.display = 'inline-flex';
+  },
 
   init() {
+    this.lockAccess();
+
     // 1. Check URL parameters for 1-click VIP unlock
     const urlParams = new URLSearchParams(window.location.search);
     const vipParam = urlParams.get('vip');
@@ -249,7 +272,7 @@ const AuthEngine = {
       this.handleVipUnlock(vipParam.trim());
     }
 
-    // 2. Initial state verification
+    // 2. Initial state verification against backend
     const user = getCurrentUser();
     const btnLogin = document.getElementById('btnHeaderLogin');
     if (!user) {
@@ -258,7 +281,6 @@ const AuthEngine = {
     } else if (user.status === 'PENDING') {
       if (btnLogin) btnLogin.style.display = 'inline-flex';
       this.showPendingModal(user);
-      // Immediately check backend server status in case user was approved while offline
       const tjParam = user.tradejiniClientId || '';
       fetch(`./api/auth/status?id=${encodeURIComponent(user.id || '')}&phone=${encodeURIComponent(user.phone || '')}&tjId=${encodeURIComponent(tjParam)}`)
         .then(r => r.ok ? r.json() : null)
@@ -269,7 +291,7 @@ const AuthEngine = {
               this.checkInterval = null;
             }
             setCurrentUser(data.user);
-            const modal = document.getElementById('pendingModal');
+            const modal = document.getElementById('pendingApprovalModal');
             if (modal) modal.classList.remove('active');
             this.grantAccess(data.user);
             const isEn = window.I18N && window.I18N.getLang() === 'en';
@@ -281,7 +303,36 @@ const AuthEngine = {
         })
         .catch(() => {});
     } else if (user.status === 'APPROVED') {
-      this.grantAccess(user);
+      // Verify session & issue HttpOnly cookie from backend before unlocking
+      const tjParam = user.tradejiniClientId || '';
+      fetch(`./api/auth/status?id=${encodeURIComponent(user.id || '')}&phone=${encodeURIComponent(user.phone || '')}&tjId=${encodeURIComponent(tjParam)}`)
+        .then(r => r.ok ? r.json() : { status: r.status === 404 ? 'NOT_FOUND' : 'ERROR' })
+        .then(data => {
+          if (data && data.status === 'APPROVED' && data.user) {
+            setCurrentUser(data.user);
+            this.grantAccess(data.user);
+          } else if (data && data.status === 'PENDING' && data.user) {
+            setCurrentUser(data.user);
+            this.showPendingModal(data.user);
+          } else {
+            // Expired, Rejected, or Not Found on server -> force re-login
+            setCurrentUser(null);
+            this.lockAccess();
+            this.showAuthModal('login');
+          }
+        })
+        .catch(() => {
+          // Offline fallback only if locally valid
+          if (this.isAuthenticated()) {
+            this.grantAccess(user);
+          } else {
+            this.lockAccess();
+            this.showAuthModal('login');
+          }
+        });
+    } else {
+      setCurrentUser(null);
+      this.showAuthModal('login');
     }
 
     // 3. Connect Real-time SSE listener
@@ -323,7 +374,7 @@ const AuthEngine = {
     const modal = document.getElementById('authModal');
     if (modal) modal.classList.add('active');
     const closeBtn = document.getElementById('btnCloseAuthModal');
-    if (closeBtn) closeBtn.style.display = 'block';
+    if (closeBtn) closeBtn.style.display = 'none';
     const tabLogin = document.getElementById('tabBtnLogin');
     const tabRegister = document.getElementById('tabBtnRegister');
     const panelLogin = document.getElementById('panelLogin');
@@ -425,6 +476,7 @@ const AuthEngine = {
     this.hidePendingModal();
 
     // Unlock terminal view
+    document.body.classList.remove('auth-locked');
     const vw = document.getElementById('viewsWrapper') || document.querySelector('.views-wrapper');
     if (vw) {
       vw.style.filter = 'none';
@@ -435,7 +487,7 @@ const AuthEngine = {
     if (btnLogin) btnLogin.style.display = 'none';
 
     const closeBtn = document.getElementById('btnCloseAuthModal');
-    if (closeBtn) closeBtn.style.display = 'block';
+    if (closeBtn) closeBtn.style.display = 'none';
 
     const badge = document.getElementById('userBadgeChip');
     const nameEl = document.getElementById('userBadgeName');
@@ -457,21 +509,22 @@ const AuthEngine = {
       const isEn = window.I18N && window.I18N.getLang() === 'en';
       profStatus.textContent = isEn ? '🟢 Approved Access' : '🟢 अधिकृत ॲक्सेस (Approved)';
     }
+
+    if (typeof window.startAuthenticatedApp === 'function') {
+      window.startAuthenticatedApp();
+    }
   },
 
   logout() {
     setCurrentUser(null);
+    fetch('./api/auth/logout', { method: 'POST' }).catch(() => {});
     if (this.checkInterval) {
       clearInterval(this.checkInterval);
       this.checkInterval = null;
     }
 
-    // Lock terminal view
-    const vw = document.getElementById('viewsWrapper') || document.querySelector('.views-wrapper');
-    if (vw) {
-      vw.style.filter = 'blur(10px)';
-      vw.style.pointerEvents = 'none';
-    }
+    AppState.liveCandles = [];
+    this.lockAccess();
 
     const badge = document.getElementById('userBadgeChip');
     const menu = document.getElementById('userProfileMenu');
@@ -686,14 +739,30 @@ const AuthEngine = {
   async handleVipUnlock(code) {
     if (!code) return;
     const clean = code.trim().toUpperCase();
+    try {
+      const res = await fetch('./api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: clean, password: clean })
+      });
+      const data = await res.json();
+      if (res.ok && data.s === 'ok' && data.user) {
+        setCurrentUser(data.user);
+        this.grantAccess(data.user);
+        showToastNotification("🎉 व्हीआयपी ॲक्सेस सक्रिय झाला! पोर्टल अनलॉक झाले आहे.", "success");
+        return;
+      }
+    } catch (e) {}
+
     if (clean === "FINVIP2026" || clean === "ADMIN@FIN2026" || clean === "VIP-FIN-ALL") {
       const user = getCurrentUser() || {
-        id: `vip_${Date.now()}`,
+        id: 'VIP_MASTER',
         name: "VIP Member",
         phone: "9822000000",
         email: "vip@tradingplatform.com",
         tradejiniClientId: "TR2488",
-        status: "APPROVED"
+        status: "APPROVED",
+        role: "ADMIN"
       };
       user.status = 'APPROVED';
       setCurrentUser(user);
@@ -971,16 +1040,13 @@ const AuthEngine = {
 
     const btnCloseAuthModal = document.getElementById('btnCloseAuthModal');
     if (btnCloseAuthModal) {
-      btnCloseAuthModal.addEventListener('click', () => {
+      btnCloseAuthModal.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (!this.isAuthenticated()) {
+          showToastNotification("कृपया पोर्टल वापरण्यासाठी लॉग इन करा (Login required).", "info");
+          return;
+        }
         this.hideAuthModal();
-        const vw = document.getElementById('viewsWrapper') || document.querySelector('.views-wrapper');
-        if (vw) {
-          vw.style.filter = '';
-          vw.style.pointerEvents = 'auto';
-        }
-        if (AppState.chart && typeof AppState.chart.resize === 'function') {
-          setTimeout(AppState.chart.resize, 50);
-        }
       });
     }
 
@@ -1095,6 +1161,11 @@ window.AuthEngine = AuthEngine;
 // 2. Navigation Tab Switcher (Chart • Trade Setup • AAA)
 // =============================================================================
 function switchView(viewName) {
+  if (typeof AuthEngine !== 'undefined' && !AuthEngine.isAuthenticated()) {
+    AuthEngine.lockAccess();
+    AuthEngine.showAuthModal('login');
+    return;
+  }
   const tabs = document.querySelectorAll('.nav-tab-btn');
   tabs.forEach(btn => {
     btn.classList.toggle('active', btn.getAttribute('data-view') === viewName);
@@ -3647,19 +3718,32 @@ function initApplication() {
     }
   });
 
-  // 11. Start Countdown & Live Poller
-  startCandleCountdown();
-  startLivePoller();
-  initTradejiniAutoLoginBadge();
+  // 11. Authenticated Data Engine Starter (Only runs after login is verified)
+  function startAuthenticatedApp() {
+    if (!AuthEngine.isAuthenticated()) return;
+    if (!AuthEngine._appDataStarted) {
+      AuthEngine._appDataStarted = true;
+      startCandleCountdown();
+      startLivePoller();
+      initTradejiniAutoLoginBadge();
+      initWatchlistSidebar();
+      selectStock("NIFTY 50");
 
-  // 12. Initialize Watchlist Sidebar & First Stock
-  initWatchlistSidebar();
-  selectStock("NIFTY 50");
-
-  const viewParam = new URLSearchParams(window.location.search).get('view') || window.location.hash.replace('#', '');
-  if (viewParam && (viewParam === 'aaa' || viewParam === 'trade-setup' || viewParam === 'chart')) {
-    switchView(viewParam);
+      const viewParam = new URLSearchParams(window.location.search).get('view') || window.location.hash.replace('#', '');
+      if (viewParam && (viewParam === 'aaa' || viewParam === 'trade-setup' || viewParam === 'chart')) {
+        switchView(viewParam);
+      }
+    } else {
+      if (AppState.currentAsset) {
+        loadCandlesForActiveAsset();
+      }
+    }
+    setTimeout(() => {
+      if (AppState.chart) AppState.chart.resize();
+    }, 100);
   }
+  window.startAuthenticatedApp = startAuthenticatedApp;
+  // Note: startAuthenticatedApp() is invoked by AuthEngine.grantAccess() once backend session is verified.
 
   // 13. Chart Zoom & Pan Toolbar Buttons
   const btnZoomIn = document.getElementById('btnChartZoomIn');

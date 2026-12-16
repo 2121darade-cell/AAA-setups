@@ -1812,6 +1812,24 @@ body {
   display: flex;
 }
 
+/* Strict Auth Lock Gate (Pre-login / Logged out / Pending) */
+body.auth-locked .views-wrapper {
+  filter: blur(14px);
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.22;
+}
+body.auth-locked .nav-tabs,
+body.auth-locked .mobile-bottom-nav,
+body.auth-locked .indices-ticker-bar,
+body.auth-locked .header-search-wrap,
+body.auth-locked #toggle-sidebar-btn,
+body.auth-locked #btn-fullscreen {
+  pointer-events: none;
+  opacity: 0.35;
+  user-select: none;
+}
+
 .modal-card {
   background: #ffffff;
   border-radius: 12px;
