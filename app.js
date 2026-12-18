@@ -5,10 +5,8 @@
  */
 
 // =============================================================================
-// 1. Authentication & Real-Time Cloud Sync Engine (SSE + ntfy.sh)
+// 1. Authentication & Session Controller
 // =============================================================================
-const ADMIN_MASTER_PIN = "Admin@Fin2026";
-const CLOUD_TOPIC_URL = "https://ntfy.sh/fin_auth_hub_2026";
 const STORAGE_USER_KEY = "fin_auth_user_v2";
 const STORAGE_USERS_DB = "fin_users_database_v2";
 
@@ -41,11 +39,7 @@ function formatIst(unixMs) {
 }
 window.formatIst = formatIst;
 
-const DEFAULT_USERS = [
-  { id: "usr_admin", name: "System Admin", phone: "9999999999", email: "admin@tradingplatform.com", status: "APPROVED", date: "2026-09-18 09:00", vipKey: "VIP-ADMIN-777" },
-  { id: "usr_demo", name: "Demo User", phone: "9822000000", email: "demo@tradingplatform.com", status: "APPROVED", date: "2026-09-18 09:15", vipKey: "VIP-DEMO-100" },
-  { id: "usr_user_test", name: "test", phone: "9359998294", email: "9359998294@tradingplatform.com", status: "PENDING", date: "2026-09-18 17:30", vipKey: "VIP-8294-101" }
-];
+const DEFAULT_USERS = [];
 
 function showToastNotification(msg, type = "info") {
   let toast = document.getElementById("appToast");
@@ -74,11 +68,6 @@ function getUsersDB() {
     if (!Array.isArray(parsed) || parsed.length === 0) {
       localStorage.setItem(STORAGE_USERS_DB, JSON.stringify(DEFAULT_USERS));
       return DEFAULT_USERS;
-    }
-    // Ensure test user is present
-    if (!parsed.some(u => u.phone === "9359998294")) {
-      parsed.push(DEFAULT_USERS[2]);
-      localStorage.setItem(STORAGE_USERS_DB, JSON.stringify(parsed));
     }
     return parsed;
   } catch (e) {
@@ -115,43 +104,9 @@ function setCurrentUser(user) {
   }
 }
 
-// Publish Realtime Event to Cloud Event Bus
-async function postCloudEvent(payload) {
-  try {
-    await fetch(CLOUD_TOPIC_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-  } catch (e) {
-    console.warn("Cloud event post error:", e);
-  }
-}
-
-// Fetch Cloud Event History on page load or on refresh
-async function fetchCloudHistory() {
-  try {
-    const res = await fetch(`${CLOUD_TOPIC_URL}/json?poll=1&since=12h`);
-    if (!res.ok) return [];
-    const text = await res.text();
-    const lines = text.split("\n");
-    const events = [];
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      try {
-        const item = JSON.parse(line);
-        if (item.event === "message" && item.message) {
-          const payload = typeof item.message === "string" ? JSON.parse(item.message) : item.message;
-          events.push(payload);
-        }
-      } catch (err) {}
-    }
-    return events;
-  } catch (e) {
-    console.warn("Cloud history fetch error:", e);
-    return [];
-  }
-}
+// Cloud Event Bus Disabled (All auth/admin operations are handled directly by our backend)
+async function postCloudEvent(_payload) {}
+async function fetchCloudHistory() { return []; }
 
 // Process incoming realtime payload
 function handleIncomingCloudPayload(payload) {
@@ -223,21 +178,12 @@ function handleIncomingCloudPayload(payload) {
   }
 }
 
-async function syncUsersWithCloud() {
-  const events = await fetchCloudHistory();
-  if (events && events.length > 0) {
-    events.forEach(e => handleIncomingCloudPayload(e));
-  }
-  // If admin, broadcast local state so all devices stay in perfect harmony
-  if (AuthEngine.isAdminLoggedIn) {
-    const db = getUsersDB();
-    postCloudEvent({ action: "SYNC_ALL", users: db });
-  }
-}
+async function syncUsersWithCloud() {}
 
 // Auth Engine Controller
 const AuthEngine = {
   isAdminLoggedIn: false,
+  _adminPin: '',
   checkInterval: null,
   eventSource: null,
   _appDataStarted: false,
@@ -348,26 +294,7 @@ const AuthEngine = {
   },
 
   initRealtimeSSE() {
-    try {
-      if (this.eventSource) {
-        this.eventSource.close();
-      }
-      this.eventSource = new EventSource(`${CLOUD_TOPIC_URL}/sse`);
-      this.eventSource.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          if (data.event === "message" && data.message) {
-            const payload = typeof data.message === "string" ? JSON.parse(data.message) : data.message;
-            handleIncomingCloudPayload(payload);
-          }
-        } catch (err) {}
-      };
-      this.eventSource.onerror = () => {
-        // Will auto reconnect
-      };
-    } catch (e) {
-      console.warn("SSE init error:", e);
-    }
+    // Public ntfy.sh SSE disabled for privacy & security
   },
 
   showAuthModal(tab = 'login') {
@@ -549,11 +476,6 @@ const AuthEngine = {
     }
 
     const clean = loginId.trim();
-    const isVipMaster = clean.toUpperCase() === "FINVIP2026" || clean.toUpperCase() === "ADMIN@FIN2026" || clean.toUpperCase() === "VIP-FIN-ALL";
-    if (isVipMaster) {
-      this.handleVipUnlock(clean);
-      return;
-    }
 
     // Attempt Server Login API
     try {
@@ -754,36 +676,7 @@ const AuthEngine = {
       }
     } catch (e) {}
 
-    if (clean === "FINVIP2026" || clean === "ADMIN@FIN2026" || clean === "VIP-FIN-ALL") {
-      const user = getCurrentUser() || {
-        id: 'VIP_MASTER',
-        name: "VIP Member",
-        phone: "9822000000",
-        email: "vip@tradingplatform.com",
-        tradejiniClientId: "TR2488",
-        status: "APPROVED",
-        role: "ADMIN"
-      };
-      user.status = 'APPROVED';
-      setCurrentUser(user);
-      this.grantAccess(user);
-      showToastNotification("🎉 व्हीआयपी ॲक्सेस सक्रिय झाला! पोर्टल कायमस्वरूपी अनलॉक झाले आहे.", "success");
-      return;
-    }
-
-    const db = getUsersDB();
-    const found = db.find(u => u.vipKey && u.vipKey.toUpperCase() === clean);
-    if (found) {
-      found.status = 'APPROVED';
-      saveUsersDB(db);
-      setCurrentUser(found);
-      this.grantAccess(found);
-      await postCloudEvent({ action: "USER_APPROVE", phone: found.phone, id: found.id });
-      await postCloudEvent({ action: "SYNC_ALL", users: db });
-      showToastNotification(`🎉 अभिनंदन ${found.name}! व्हीआयपी कोडद्वारे पोर्टल मंजूर झाले आहे.`, "success");
-    } else {
-      showToastNotification("अवैध व्हीआयपी कोड! कृपया योग्य कोड टाका किंवा ॲडमिनशी संपर्क साधा.", "error");
-    }
+    showToastNotification("अवैध व्हीआयपी कोड! कृपया योग्य कोड टाका किंवा ॲडमिनशी संपर्क साधा.", "error");
   },
 
   openAdminModal() {
@@ -802,34 +695,48 @@ const AuthEngine = {
     }
   },
 
-  verifyAdminPin(pin) {
-    if (pin === ADMIN_MASTER_PIN || pin === "admin123" || pin === "Admin@Fin777" || pin === "Admin@Fin2026") {
-      this.isAdminLoggedIn = true;
-      const gate = document.getElementById('adminAuthGate');
-      const dash = document.getElementById('adminDashboardView');
-      if (gate) gate.style.display = 'none';
-      if (dash) dash.style.display = 'flex';
-      this.renderAdminDashboard();
-      syncUsersWithCloud();
-    } else {
-      showToastNotification("Invalid Admin PIN! Please enter the correct password.", "error");
+  async verifyAdminPin(pin) {
+    if (!pin || !pin.trim()) {
+      showToastNotification("Please enter Admin PIN.", "error");
+      return;
     }
+    const cleanPin = pin.trim();
+    try {
+      const res = await fetch('./api/admin/users', {
+        headers: { 'x-admin-pin': cleanPin }
+      });
+      if (res.ok) {
+        this.isAdminLoggedIn = true;
+        this._adminPin = cleanPin;
+        const gate = document.getElementById('adminAuthGate');
+        const dash = document.getElementById('adminDashboardView');
+        if (gate) gate.style.display = 'none';
+        if (dash) dash.style.display = 'flex';
+        this.renderAdminDashboard();
+        return;
+      }
+    } catch (e) {}
+    showToastNotification("Invalid Admin PIN! Please enter the correct password.", "error");
   },
 
   async renderAdminDashboard() {
     let db = getUsersDB();
 
     // Fetch latest users from Server API
-    try {
-      const res = await fetch('./api/admin/users?pin=Admin@Fin2026');
-      if (res.ok) {
-        const data = await res.json();
-        if (data.s === 'ok' && Array.isArray(data.users)) {
-          db = data.users;
-          saveUsersDB(db);
+    if (this._adminPin) {
+      try {
+        const res = await fetch('./api/admin/users', {
+          headers: { 'x-admin-pin': this._adminPin }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.s === 'ok' && Array.isArray(data.users)) {
+            db = data.users;
+            saveUsersDB(db);
+          }
         }
-      }
-    } catch (e) {}
+      } catch (e) {}
+    }
 
     const tot = db.length;
     const app = db.filter(u => u.status === 'APPROVED').length;
@@ -879,8 +786,8 @@ const AuthEngine = {
     try {
       const res = await fetch('./api/admin/approve-user', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ adminPin: 'Admin@Fin2026', userId, phone })
+        headers: { 'Content-Type': 'application/json', 'x-admin-pin': this._adminPin || '' },
+        body: JSON.stringify({ userId, phone })
       });
       const data = await res.json();
       if (res.ok && data.s === 'ok') {
@@ -914,8 +821,8 @@ const AuthEngine = {
     try {
       await fetch('./api/admin/delete-user', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ adminPin: 'Admin@Fin2026', userId, phone })
+        headers: { 'Content-Type': 'application/json', 'x-admin-pin': this._adminPin || '' },
+        body: JSON.stringify({ userId, phone })
       });
     } catch (e) {}
 

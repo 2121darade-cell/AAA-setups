@@ -1103,16 +1103,14 @@
 
   <script>
     // =========================================================================
-    // ADMIN AUTHENTICATION & SSE REAL-TIME ENGINE
+    // ADMIN AUTHENTICATION & REAL-TIME SERVER SYNC ENGINE
     // =========================================================================
-    const ADMIN_PIN = "Admin@Fin2026";
-    const CLOUD_NTFY_TOPIC = "https://ntfy.sh/fin_auth_hub_2026";
     const USERS_STORAGE_KEY = "fin_registered_users_v2";
+    function getAdminPin() {
+      return sessionStorage.getItem('fin_admin_pin') || '';
+    }
 
-    const DEFAULT_USERS = [
-      { id: "admin_1", name: "Master Admin", phone: "9999999999", tradejiniClientId: "TR2488", role: "ADMIN", status: "APPROVED", date: "2026-10-19 10:00" },
-      { id: "demo_1", name: "Demo User", phone: "9876543210", tradejiniClientId: "TR1001", role: "USER", status: "APPROVED", date: "2026-10-19 11:30" }
-    ];
+    const DEFAULT_USERS = [];
 
     let currentAdminTab = 'pending';
     let lastHighlightedUserId = null;
@@ -1290,7 +1288,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            adminPin: ADMIN_PIN,
+            adminPin: getAdminPin(),
             userId,
             phone,
             status,
@@ -1381,7 +1379,7 @@
 
       try {
         const payload = {
-          adminPin: ADMIN_PIN,
+          adminPin: getAdminPin(),
           userIds
         };
         if (status) payload.status = status;
@@ -1432,7 +1430,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            adminPin: ADMIN_PIN,
+            adminPin: getAdminPin(),
             userIds,
             status: 'APPROVED'
           })
@@ -1463,7 +1461,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            adminPin: ADMIN_PIN,
+            adminPin: getAdminPin(),
             userIds,
             status: 'PENDING'
           })
@@ -1484,16 +1482,8 @@
       }
     };
 
-    async function broadcastCloudEvent(payload) {
-      try {
-        await fetch(CLOUD_NTFY_TOPIC, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-      } catch (e) {
-        console.warn("Cloud post err:", e);
-      }
+    async function broadcastCloudEvent(_payload) {
+      // Disabled: All user state is persisted directly on our backend server
     }
 
     // 1. PIN Unlock Handling
@@ -1505,8 +1495,8 @@
     const btnLogoutAdmin = document.getElementById('btnLogoutAdmin');
 
     function checkAuth() {
-      const isAuth = sessionStorage.getItem('fin_admin_authenticated');
-      if (isAuth === 'true') {
+      const isAuth = sessionStorage.getItem('fin_admin_authenticated') === 'true' && Boolean(getAdminPin());
+      if (isAuth) {
         pinOverlay.style.display = 'none';
         adminMainContent.style.display = 'block';
         renderDashboard(true);
@@ -1518,17 +1508,24 @@
       }
     }
 
-    function doLogin() {
+    async function doLogin() {
       const pin = adminPinInput.value.trim();
-      if (pin === ADMIN_PIN) {
-        sessionStorage.setItem('fin_admin_authenticated', 'true');
-        pinErrorMsg.style.display = 'none';
-        checkAuth();
-      } else {
-        pinErrorMsg.style.display = 'block';
-        adminPinInput.value = '';
-        adminPinInput.focus();
-      }
+      if (!pin) return;
+      try {
+        const res = await fetch('./api/admin/users', {
+          headers: { 'x-admin-pin': pin }
+        });
+        if (res.ok) {
+          sessionStorage.setItem('fin_admin_authenticated', 'true');
+          sessionStorage.setItem('fin_admin_pin', pin);
+          pinErrorMsg.style.display = 'none';
+          checkAuth();
+          return;
+        }
+      } catch (e) {}
+      pinErrorMsg.style.display = 'block';
+      adminPinInput.value = '';
+      adminPinInput.focus();
     }
 
     btnUnlockAdmin.addEventListener('click', doLogin);
@@ -1538,33 +1535,19 @@
 
     btnLogoutAdmin.addEventListener('click', () => {
       sessionStorage.removeItem('fin_admin_authenticated');
+      sessionStorage.removeItem('fin_admin_pin');
       checkAuth();
     });
 
-    // 2. Real-time Server-Sent Events (SSE) Listener
+    // 2. Periodic Backend Polling (replaces public ntfy.sh SSE)
+    let adminPollTimer = null;
     function initSse() {
-      try {
-        const es = new EventSource(`${CLOUD_NTFY_TOPIC}/sse`);
-        es.onmessage = function (event) {
-          try {
-            const data = JSON.parse(event.data);
-            if (data.message) {
-              const payload = typeof data.message === 'string' ? JSON.parse(data.message) : data.message;
-              handleIncomingCloudPayload(payload);
-            }
-          } catch (e) {}
-        };
-        es.onerror = function () {
-          const el = document.getElementById('cloudStatusText');
-          if (el) el.textContent = "Reconnecting to cloud...";
-        };
-        es.onopen = function () {
-          const el = document.getElementById('cloudStatusText');
-          if (el) el.textContent = "Real-Time Cloud Connected";
-        };
-      } catch (err) {
-        console.warn("SSE init error:", err);
-      }
+      const el = document.getElementById('cloudStatusText');
+      if (el) el.textContent = "Server Sync Active";
+      if (adminPollTimer) clearInterval(adminPollTimer);
+      adminPollTimer = setInterval(() => {
+        if (getAdminPin()) renderDashboard(true);
+      }, 15000);
     }
 
     function handleIncomingCloudPayload(payload) {
@@ -1693,7 +1676,7 @@
         const res = await fetch('./api/admin/approve-user', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ adminPin: 'Admin@Fin2026', userId: userId, phone: phone })
+          body: JSON.stringify({ adminPin: getAdminPin(), userId: userId, phone: phone })
         });
         const data = await res.json();
         if (data && data.s === 'ok' && data.user) {
@@ -1742,7 +1725,7 @@
         await fetch('./api/admin/revoke-user', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ adminPin: 'Admin@Fin2026', userId: userId, phone: phone })
+          body: JSON.stringify({ adminPin: getAdminPin(), userId: userId, phone: phone })
         });
       } catch (e) {}
 
@@ -1794,7 +1777,7 @@
         await fetch('./api/admin/delete-user', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ adminPin: 'Admin@Fin2026', userId: userId, phone: phone })
+          body: JSON.stringify({ adminPin: getAdminPin(), userId: userId, phone: phone })
         });
       } catch (e) {}
 
@@ -1806,7 +1789,10 @@
     };
 
     window.copyVipKey = function(key, name) {
-      if (!key) key = "FINVIP2026";
+      if (!key) {
+        showAdminToast('No VIP key assigned to this user', 'error');
+        return;
+      }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(key).then(() => {
           showAdminToast(`🔑 VIP Key for ${name || 'User'} copied: ${key}`, 'success');
@@ -1981,7 +1967,9 @@
     async function renderDashboard(syncFromServer = true) {
       if (syncFromServer) {
         try {
-          const res = await fetch('./api/admin/users?pin=Admin@Fin2026');
+          const res = await fetch('./api/admin/users', {
+            headers: { 'x-admin-pin': getAdminPin() }
+          });
           if (res.ok) {
             const data = await res.json();
             if (data && data.s === 'ok' && Array.isArray(data.users)) {
@@ -2023,7 +2011,9 @@
     // Tradejini Auto-Login & Real-Time Sync Monitor
     async function updateAdminTradejiniStatus() {
       try {
-        const res = await fetch('./api/tradejini/status');
+        const res = await fetch('./api/tradejini/status', {
+          headers: { 'x-admin-pin': getAdminPin() }
+        });
         if (!res.ok) return;
         const data = await res.json();
         const badge = document.getElementById('badgeTjConn');
@@ -2049,7 +2039,10 @@
         btnAdminForceTj.disabled = true;
         btnAdminForceTj.innerHTML = '⏳ Auto-login and data sync in progress...';
         try {
-          const res = await fetch('./api/tradejini/auth-refresh', { method: 'POST' });
+          const res = await fetch('./api/tradejini/auth-refresh', {
+            method: 'POST',
+            headers: { 'x-admin-pin': getAdminPin() }
+          });
           const data = await res.json();
           if (data && data.s === 'ok') {
             alert(`✅ Tradejini daily auto-login successful!\nAccount: ${data.clientCode}\nDate: ${data.todayDate}\nToken valid until: ${data.tokenExpiresAt}`);

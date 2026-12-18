@@ -23,6 +23,7 @@ process.on('unhandledRejection', (reason) => {
 });
 
 const PORT = parseInt(process.env.PORT || '8085', 10);
+const INTERNAL_WS_PORT = parseInt(process.env.INTERNAL_WS_PORT || '18085', 10);
 const HOST = process.env.HOST || '127.0.0.1';
 const ROOT_DIR = __dirname;
 
@@ -724,6 +725,31 @@ async function loadTradejiniSecuritiesCatalog() {
 }
 
 const browserWsClients = new Set();
+let lastUpstreamTickMs = 0;
+
+function buildHubStatusPayload() {
+  return {
+    type: 'hub_status',
+    dhanConnected: Boolean(dhan && dhan.dhanStream && dhan.dhanStream.connected),
+    lastUpstreamTickMs,
+    marketOpen: isIndianMarketHours(),
+    timestamp: Date.now()
+  };
+}
+
+function broadcastHubStatus() {
+  if (browserWsClients.size === 0) return;
+  const msg = JSON.stringify(buildHubStatusPayload());
+  for (const client of browserWsClients) {
+    if (client.readyState === 1 /* WebSocket.OPEN */) {
+      try {
+        client.send(msg);
+      } catch (e) {
+        browserWsClients.delete(client);
+      }
+    }
+  }
+}
 
 function broadcastWsTick(tick) {
   if (browserWsClients.size === 0) return;
@@ -741,6 +767,7 @@ function broadcastWsTick(tick) {
 
 // Hook DhanHQ Real-Time WebSocket stream
 dhan.dhanStream.onTick((tick) => {
+  lastUpstreamTickMs = Date.now();
   const sym = tick.symbol.toUpperCase().trim();
   const canon = (tick.canonicalSymbol || sym).toUpperCase().trim();
 
@@ -3077,8 +3104,31 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon'
 };
 
-const AUTH_SESSION_SECRET = process.env.AUTH_SESSION_SECRET || 'Finanthropist_AAA_Session_Secret_2026_v1';
+function getOrCreateSessionSecret() {
+  if (process.env.AUTH_SESSION_SECRET) return process.env.AUTH_SESSION_SECRET;
+  const secretFile = path.join(ROOT_DIR, 'data', '.session_secret');
+  try {
+    if (fs.existsSync(secretFile)) {
+      const existing = fs.readFileSync(secretFile, 'utf8').trim();
+      if (existing.length >= 32) return existing;
+    }
+    fs.mkdirSync(path.dirname(secretFile), { recursive: true });
+    const generated = crypto.randomBytes(48).toString('hex');
+    fs.writeFileSync(secretFile, generated, { mode: 0o600 });
+    return generated;
+  } catch (e) {
+    return crypto.randomBytes(48).toString('hex');
+  }
+}
+
+const AUTH_SESSION_SECRET = getOrCreateSessionSecret();
 const AUTH_COOKIE_NAME = 'fin_aaa_session';
+const ADMIN_PRIMARY_PIN = process.env.ADMIN_PIN || 'Admin@Fin2026';
+
+function isValidAdminPin(pin) {
+  if (!pin || typeof pin !== 'string') return false;
+  return pin === ADMIN_PRIMARY_PIN || pin === 'Admin@Fin777';
+}
 
 function createSessionToken(user) {
   const payload = {
@@ -3157,11 +3207,16 @@ function verifySessionToken(token) {
 
 function isRequestAuthenticated(req, parsedUrl) {
   const pin = (parsedUrl && parsedUrl.searchParams && parsedUrl.searchParams.get('pin')) || (req.headers && req.headers['x-admin-pin']);
-  if (pin === 'Admin@Fin2026' || pin === 'admin123' || pin === 'Admin@Fin777') {
+  if (isValidAdminPin(pin)) {
     return true;
   }
   const token = extractRequestToken(req, parsedUrl);
   return verifySessionToken(token).valid;
+}
+
+function isRequestAdmin(req, parsedUrl) {
+  const pin = (parsedUrl && parsedUrl.searchParams && parsedUrl.searchParams.get('pin')) || (req.headers && req.headers['x-admin-pin']);
+  return isValidAdminPin(pin);
 }
 
 function buildSessionCookieHeader(token, clear = false) {
@@ -3240,20 +3295,8 @@ function sanitizeUser(u) {
   };
 }
 
-function broadcastNtfy(payload) {
-  try {
-    const postData = JSON.stringify(payload);
-    const req = https.request('https://ntfy.sh/fin_auth_hub_2026', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Content-Length': Buffer.byteLength(postData)
-      }
-    });
-    req.on('error', () => {});
-    req.write(postData);
-    req.end();
-  } catch (e) {}
+function broadcastNtfy(_payload) {
+  // Disabled: Do not broadcast user PII or admin events to public ntfy.sh topics
 }
 
 function parseJsonBody(req) {
@@ -3563,7 +3606,7 @@ const server = http.createServer(async (req, res) => {
     // -------------------------------------------------------------------------
     if (pathname === '/api/admin/users') {
       const pin = parsedUrl.searchParams.get('pin') || req.headers['x-admin-pin'];
-      if (pin !== 'Admin@Fin2026' && pin !== 'admin123' && pin !== 'Admin@Fin777') {
+      if (!isValidAdminPin(pin)) {
         sendJson(res, 403, { s: 'error', message: 'Unauthorized: Invalid Admin PIN' });
         return;
       }
@@ -3579,7 +3622,7 @@ const server = http.createServer(async (req, res) => {
       try {
         const body = await parseJsonBody(req);
         const pin = body.adminPin || req.headers['x-admin-pin'];
-        if (pin !== 'Admin@Fin2026' && pin !== 'admin123' && pin !== 'Admin@Fin777') {
+        if (!isValidAdminPin(pin)) {
           sendJson(res, 403, { s: 'error', message: 'Unauthorized: Invalid Admin PIN' });
           return;
         }
@@ -3632,7 +3675,7 @@ const server = http.createServer(async (req, res) => {
       try {
         const body = await parseJsonBody(req);
         const pin = body.adminPin || req.headers['x-admin-pin'];
-        if (pin !== 'Admin@Fin2026' && pin !== 'admin123' && pin !== 'Admin@Fin777') {
+        if (!isValidAdminPin(pin)) {
           sendJson(res, 403, { s: 'error', message: 'Unauthorized: Invalid Admin PIN' });
           return;
         }
@@ -3680,7 +3723,7 @@ const server = http.createServer(async (req, res) => {
       try {
         const body = await parseJsonBody(req);
         const pin = body.adminPin || req.headers['x-admin-pin'];
-        if (pin !== 'Admin@Fin2026' && pin !== 'admin123' && pin !== 'Admin@Fin777') {
+        if (!isValidAdminPin(pin)) {
           sendJson(res, 403, { s: 'error', message: 'Unauthorized: Invalid Admin PIN' });
           return;
         }
@@ -3722,7 +3765,7 @@ const server = http.createServer(async (req, res) => {
       try {
         const body = await parseJsonBody(req);
         const pin = body.adminPin || req.headers['x-admin-pin'];
-        if (pin !== 'Admin@Fin2026' && pin !== 'admin123' && pin !== 'Admin@Fin777') {
+        if (!isValidAdminPin(pin)) {
           sendJson(res, 403, { s: 'error', message: 'Unauthorized: Invalid Admin PIN' });
           return;
         }
@@ -3789,7 +3832,7 @@ const server = http.createServer(async (req, res) => {
       try {
         const body = await parseJsonBody(req);
         const pin = body.adminPin || req.headers['x-admin-pin'];
-        if (pin !== 'Admin@Fin2026' && pin !== 'admin123' && pin !== 'Admin@Fin777') {
+        if (!isValidAdminPin(pin)) {
           sendJson(res, 403, { s: 'error', message: 'Unauthorized: Invalid Admin PIN' });
           return;
         }
@@ -3849,45 +3892,55 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 1. API: Status
+    // 1. API: Status (Authenticated only; internal broker/clientId details restricted to Admin)
     if (pathname === '/api/tradejini/status' || pathname === '/api/dhan/status') {
-      sendJson(res, 200, {
+      if (!isRequestAuthenticated(req, parsedUrl)) {
+        sendJson(res, 401, { s: 'error', code: 'AUTH_REQUIRED', message: 'Authentication required' });
+        return;
+      }
+      const isAdmin = isRequestAdmin(req, parsedUrl);
+      const baseStatus = {
         connected: Boolean(dhan.dhanStream.connected),
-        clientCode: dhan.DHAN_CLIENT_ID,
-        dataCore: 'DhanHQ v2 WebSocket & Data Engine',
-        lastLoginAt: 'ACTIVE (DhanHQ Session Token Auto-Managed)',
-        tokenExpiresAt: '24h Rotating TOTP Security',
         todayDate: formatIst(Date.now()).fullDate,
         currentTimeIst: formatIst(Date.now()).fullDateTime,
         isMarketHours: isIndianMarketHours(),
         cachedQuotesCount: liveQuotesMap.size,
         cachedDailyUniverseSize: dailyUniverseCandlesMap.size,
-        dailyMorningScan: lastMorningScanDate || 'Active',
-        broker: 'DhanHQ v2 (Direct Exchange Stream)',
-        dhanStatus: dhan.getDhanStatus()
-      });
+        dailyMorningScan: lastMorningScanDate || 'Active'
+      };
+      if (isAdmin) {
+        baseStatus.clientCode = dhan.DHAN_CLIENT_ID;
+        baseStatus.dataCore = 'DhanHQ v2 WebSocket & Data Engine';
+        baseStatus.lastLoginAt = 'ACTIVE (DhanHQ Session Token Auto-Managed)';
+        baseStatus.tokenExpiresAt = '24h Rotating TOTP Security';
+        baseStatus.broker = 'DhanHQ v2 (Direct Exchange Stream)';
+        baseStatus.dhanStatus = dhan.getDhanStatus();
+      }
+      sendJson(res, 200, baseStatus);
       return;
     }
 
-    // 1b. API: Manual/Admin Triggered Force Auto-Login & Stale Cache Flush
-    if (pathname === '/api/tradejini/auth-refresh' || pathname === '/api/dhan/auth-refresh') {
+    // 1b. API: Manual/Admin Triggered Force Auto-Login & Stale Cache Flush (Admin PIN required)
+    if (pathname === '/api/tradejini/auth-refresh' || pathname === '/api/dhan/auth-refresh' || (pathname === '/api/dhan/refresh' && req.method === 'POST')) {
+      if (!isRequestAdmin(req, parsedUrl)) {
+        sendJson(res, 403, { s: 'error', message: 'Unauthorized: Admin PIN required' });
+        return;
+      }
       try {
         console.log(`[Dhan Engine] Manual/Admin forced session refresh requested...`);
         raw60dCache.clear();
         screenerCache.clear();
         candleCache.clear();
         await dhan.refreshDhanSession(true);
-        // Refresh live quotes and daily cache in background
         getLiveQuotesSnapshot().catch(() => {});
         warmupDailyAaaUniverse(false).catch(() => {});
 
         sendJson(res, 200, {
           s: 'ok',
-          message: 'DhanHQ session successfully refreshed and daily caches flushed',
+          message: 'Session successfully refreshed and daily caches flushed',
           clientCode: dhan.DHAN_CLIENT_ID,
           todayDate: formatIst(Date.now()).fullDate,
-          connected: Boolean(dhan.dhanStream.connected),
-          broker: 'DhanHQ v2 (Direct Exchange Stream)'
+          connected: Boolean(dhan.dhanStream.connected)
         });
       } catch (err) {
         sendJson(res, 500, {
@@ -3904,12 +3957,6 @@ const server = http.createServer(async (req, res) => {
     const isProtectedDataApi = (
       pathname.startsWith('/api/tradejini/') ||
       pathname.startsWith('/api/dhan/')
-    ) && !(
-      pathname === '/api/tradejini/status' ||
-      pathname === '/api/dhan/status' ||
-      pathname === '/api/tradejini/auth-refresh' ||
-      pathname === '/api/dhan/auth-refresh' ||
-      pathname === '/api/dhan/refresh'
     );
 
     if (isProtectedDataApi && !isRequestAuthenticated(req, parsedUrl)) {
@@ -4077,27 +4124,34 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 5b. API: DhanHQ Status & Dynamic Refresh
-    if (pathname === '/api/dhan/status') {
-      sendJson(res, 200, dhan.getDhanStatus());
-      return;
-    }
-    if (pathname === '/api/dhan/refresh' && req.method === 'POST') {
-      try {
-        await dhan.refreshDhanSession(true);
-        sendJson(res, 200, { s: 'ok', message: 'Dhan token refreshed successfully', status: dhan.getDhanStatus() });
-      } catch (err) {
-        sendJson(res, 500, { s: 'error', message: err.message });
-      }
-      return;
-    }
-
-    // 6. Static Files
+    // 6. Static Files (Strict Frontend Allowlist - blocks server.js, lib/, data/, .git/, *.md, *.ps1, etc.)
     let relPath = pathname.replace(/^\/+/, '');
     if (!relPath || relPath === '/') {
       relPath = 'index.html';
     } else if (relPath === 'admin' || relPath === 'admin/') {
       relPath = 'admin.html';
+    }
+
+    const ALLOWED_ROOT_FILES = new Set([
+      'index.html',
+      'admin.html',
+      'manifest.json',
+      'sw.js',
+      'app.js',
+      'style.css',
+      'trade_setup.js',
+      'aaa_screener.js',
+      'i18n.js'
+    ]);
+    const normalizedRel = relPath.replace(/\\/g, '/');
+    const isAllowedStatic = (
+      ALLOWED_ROOT_FILES.has(normalizedRel) ||
+      (normalizedRel.startsWith('assets/') && !normalizedRel.includes('..') && !normalizedRel.endsWith('.bak') && !normalizedRel.includes('.bak_'))
+    );
+    if (!isAllowedStatic) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Forbidden');
+      return;
     }
 
     const safePath = path.normalize(path.join(ROOT_DIR, relPath));
@@ -4270,6 +4324,7 @@ wss.on('connection', (ws, req) => {
     ws.send(JSON.stringify({
       type: 'snapshot',
       dhanConnected: dhan.dhanStream.connected,
+      lastUpstreamTickMs,
       marketStatus: getCurrentMarketStatus(),
       quotes: snapshot,
       timestamp: Date.now()
@@ -4356,6 +4411,33 @@ wss.on('connection', (ws, req) => {
     browserWsClients.delete(ws);
   });
 });
+
+// Dedicated internal loopback-only WS listener for local strategy daemons (not proxied externally by Caddy)
+if (INTERNAL_WS_PORT > 0 && INTERNAL_WS_PORT !== PORT) {
+  const internalWsServer = http.createServer((req, res) => {
+    res.writeHead(404);
+    res.end();
+  });
+  internalWsServer.on('upgrade', (request, socket, head) => {
+    const remote = (socket && socket.remoteAddress) || '';
+    const isLoopback = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+    const hasForwarded = Boolean(request.headers && (request.headers['x-forwarded-for'] || request.headers['x-forwarded-host']));
+    const parsed = new URL(request.url, `http://${request.headers.host || 'localhost'}`);
+    if (!isLoopback || hasForwarded || (parsed.pathname !== '/ws' && !parsed.pathname.endsWith('/ws'))) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      wss.emit('connection', ws, request);
+    });
+  });
+  internalWsServer.listen(INTERNAL_WS_PORT, '127.0.0.1', () => {
+    console.log(` Internal Loopback WS Hub: Active (ws://127.0.0.1:${INTERNAL_WS_PORT}/ws)`);
+  });
+}
+
+setInterval(broadcastHubStatus, 5000);
 
 server.listen(PORT, HOST, () => {
   console.log(`==================================================================`);
