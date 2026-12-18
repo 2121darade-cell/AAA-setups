@@ -1997,7 +1997,7 @@ async function getTradejiniTradeSetup(requestedDate = null) {
         },
         indices,
         signals,
-        source: 'Tradejini CubePlus v2 Live 5M Session-Isolated Engine (09:15 - 15:30 IST)'
+        source: 'AAA Live 5M Session-Isolated Engine (09:15 - 15:30 IST)'
       };
       cachedTradeSetup = result;
       lastTradeSetupMs = Date.now();
@@ -2319,7 +2319,7 @@ function scanDailyCandlesForAaa(sym, dailyCandles, minTrend = 3, lookbackDays = 
           resolvedPrice: st.resolvedPrice || null,
           ohlcSummary: `Mother (${cPrev.date}): O:₹${cPrev.open} H:₹${cPrev.high} L:₹${cPrev.low} C:₹${cPrev.close} → Signal (${cCurr.date}): O:₹${cCurr.open} H:₹${cCurr.high} L:₹${cCurr.low} C:₹${cCurr.close}`,
           candles: dailyCandles.slice(sliceStart, sliceEnd),
-          source: 'Tradejini Daily (1D) Scanner'
+          source: 'AAA Daily (1D) Scanner'
         });
         continue;
       }
@@ -2399,7 +2399,7 @@ function scanDailyCandlesForAaa(sym, dailyCandles, minTrend = 3, lookbackDays = 
           resolvedPrice: st.resolvedPrice || null,
           ohlcSummary: `Mother (${cPrev.date}): O:₹${cPrev.open} H:₹${cPrev.high} L:₹${cPrev.low} C:₹${cPrev.close} → Signal (${cCurr.date}): O:₹${cCurr.open} H:₹${cCurr.high} L:₹${cCurr.low} C:₹${cCurr.close}`,
           candles: dailyCandles.slice(sliceStart, sliceEnd),
-          source: 'Tradejini Daily (1D) Scanner'
+          source: 'AAA Daily (1D) Scanner'
         });
         continue;
       }
@@ -2467,7 +2467,7 @@ function scanDailyCandlesForAaa(sym, dailyCandles, minTrend = 3, lookbackDays = 
           resolvedPrice: st.resolvedPrice || null,
           ohlcSummary: `C1 (${cFirst.date}): O:₹${cFirst.open} C:₹${cFirst.close} → Star (${cPrev.date}): O:₹${cPrev.open} L:₹${cPrev.low} C:₹${cPrev.close} → C3 (${cCurr.date}): O:₹${cCurr.open} C:₹${cCurr.close}`,
           candles: dailyCandles.slice(sliceStart, sliceEnd),
-          source: 'Tradejini Daily (1D) Scanner'
+          source: 'AAA Daily (1D) Scanner'
         });
         continue;
       }
@@ -2521,7 +2521,7 @@ function scanDailyCandlesForAaa(sym, dailyCandles, minTrend = 3, lookbackDays = 
           resolvedPrice: st.resolvedPrice || null,
           ohlcSummary: `C1 (${cFirst.date}): O:₹${cFirst.open} C:₹${cFirst.close} → Star (${cPrev.date}): O:₹${cPrev.open} H:₹${cPrev.high} C:₹${cPrev.close} → C3 (${cCurr.date}): O:₹${cCurr.open} C:₹${cCurr.close}`,
           candles: dailyCandles.slice(sliceStart, sliceEnd),
-          source: 'Tradejini Daily (1D) Scanner'
+          source: 'AAA Daily (1D) Scanner'
         });
       }
     }
@@ -2999,7 +2999,7 @@ async function getTradejiniAaaScreener(days = 1, minTrend = 3, requestedDate = n
         notTriggered: sigs.filter(s => s.status === 'EXPIRED' || s.status === 'NOT_TRIGGERED').length
       },
       rows: sigs,
-      source: 'Tradejini & DhanHQ v2 AAA Storage'
+      source: 'AAA Daily (1D) Storage'
     };
   }
 
@@ -3081,7 +3081,7 @@ async function getTradejiniAaaScreener(days = 1, minTrend = 3, requestedDate = n
       notTriggered: dedupedRows.filter(r => r.status === 'EXPIRED' || r.status === 'NOT_TRIGGERED').length
     },
     rows: dedupedRows,
-    source: 'Tradejini & DhanHQ v2 Live Daily (1D) AAA Engine'
+    source: 'AAA Live Daily (1D) Engine'
   };
 
   // Automatically persist today's session signals
@@ -3283,7 +3283,7 @@ function sanitizeUser(u) {
     name: u.name,
     email: u.email,
     phone: u.phone,
-    tradejiniClientId: u.tradejiniClientId || '--',
+    clientId: u.clientId || u.tradejiniClientId || '--',
     role: u.role || 'USER',
     status: isExpired ? 'EXPIRED' : (u.status || 'PENDING'),
     date: u.date || '',
@@ -3336,7 +3336,7 @@ const server = http.createServer(async (req, res) => {
     let pathname = parsedUrl.pathname.replace(/^\/aaa(?=\/|$)/, '') || '/';
 
     // -------------------------------------------------------------------------
-    // AUTH API 1: Client Onboarding Registration (Tradejini Account Holders)
+    // AUTH API 1: Client Registration (AAA Portal Members)
     // -------------------------------------------------------------------------
     if (pathname === '/api/auth/register' && req.method === 'POST') {
       try {
@@ -3345,7 +3345,7 @@ const server = http.createServer(async (req, res) => {
         const email = (body.email || '').trim().toLowerCase();
         const phone = (body.phone || '').replace(/\D/g, '').slice(-10);
         const password = (body.password || '').trim();
-        const tjId = (body.tradejiniClientId || body.tjId || '').trim().toUpperCase();
+        const tjId = (body.clientId || body.tradejiniClientId || body.tjId || '').trim().toUpperCase();
 
         if (!name || name.length < 2) {
           sendJson(res, 400, { s: 'error', message: 'कृपया वैध पूर्ण नाव प्रविष्ट करा (Full name required).' });
@@ -3364,7 +3364,7 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         if (!tjId || tjId.length < 2) {
-          sendJson(res, 400, { s: 'error', message: 'कृपया तुमचा Tradejini क्लायंट आयडी प्रविष्ट करा (Tradejini Client ID required).' });
+          sendJson(res, 400, { s: 'error', message: 'कृपया तुमचा क्लायंट आयडी प्रविष्ट करा (Client ID required).' });
           return;
         }
 
@@ -3372,7 +3372,7 @@ const server = http.createServer(async (req, res) => {
         const existing = db.find(u => 
           (u.phone && u.phone === phone) || 
           (u.email && u.email.toLowerCase() === email) ||
-          (u.tradejiniClientId && u.tradejiniClientId.toUpperCase() === tjId)
+          ((u.clientId || u.tradejiniClientId) && (u.clientId || u.tradejiniClientId).toUpperCase() === tjId)
         );
 
         if (existing) {
@@ -3387,7 +3387,7 @@ const server = http.createServer(async (req, res) => {
             // Update details if re-submitting
             existing.name = name;
             existing.password = password;
-            existing.tradejiniClientId = tjId;
+            existing.clientId = tjId;
             saveUsersDb(db);
             sendJson(res, 200, {
               s: 'pending',
@@ -3406,7 +3406,7 @@ const server = http.createServer(async (req, res) => {
           email: email,
           phone: phone,
           password: password,
-          tradejiniClientId: tjId,
+          clientId: tjId,
           role: 'USER',
           status: 'PENDING',
           date: `${ist.fullDate}, ${ist.hhmm} IST`,
@@ -3437,7 +3437,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // -------------------------------------------------------------------------
-    // AUTH API 2: Client Login (Tradejini ID / Mobile + Password)
+    // AUTH API 2: Client Login (Client ID / Mobile + Password)
     // -------------------------------------------------------------------------
     if (pathname === '/api/auth/login' && req.method === 'POST') {
       try {
@@ -3446,7 +3446,7 @@ const server = http.createServer(async (req, res) => {
         const password = (body.password || '').trim();
 
         if (!identifier) {
-          sendJson(res, 400, { s: 'error', message: 'Tradejini Client ID किंवा मोबाईल नंबर प्रविष्ट करा.' });
+          sendJson(res, 400, { s: 'error', message: 'Client ID किंवा मोबाईल नंबर प्रविष्ट करा.' });
           return;
         }
 
@@ -3461,7 +3461,7 @@ const server = http.createServer(async (req, res) => {
             name: 'VIP Member',
             phone: '9822000000',
             email: 'vip@tradingplatform.com',
-            tradejiniClientId: 'TR2488',
+            clientId: 'VIP-AAA',
             status: 'APPROVED',
             role: 'ADMIN'
           };
@@ -3476,7 +3476,7 @@ const server = http.createServer(async (req, res) => {
         }
 
         let user = db.find(u => 
-          (u.tradejiniClientId && u.tradejiniClientId.toUpperCase() === cleanIdent) ||
+          ((u.clientId || u.tradejiniClientId) && (u.clientId || u.tradejiniClientId).toUpperCase() === cleanIdent) ||
           (cleanPhone.length === 10 && u.phone && u.phone.replace(/\D/g, '').slice(-10) === cleanPhone) ||
           (u.email && u.email.toUpperCase() === cleanIdent) ||
           (u.vipKey && u.vipKey.toUpperCase() === cleanIdent)
@@ -3485,7 +3485,7 @@ const server = http.createServer(async (req, res) => {
         if (!user) {
           sendJson(res, 404, {
             s: 'not_found',
-            message: 'हे खाते सापडले नाही. कृपया नवीन नोंदणी टॅबमधून Tradejini तपशीलांसह नोंदणी करा.'
+            message: 'हे खाते सापडले नाही. कृपया नवीन नोंदणी टॅबमधून नोंदणी करा.'
           });
           return;
         }
@@ -3551,7 +3551,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/auth/status') {
       const id = parsedUrl.searchParams.get('id');
       const phone = (parsedUrl.searchParams.get('phone') || '').replace(/\D/g, '').slice(-10);
-      const tjId = (parsedUrl.searchParams.get('tjId') || '').toUpperCase();
+      const tjId = (parsedUrl.searchParams.get('clientId') || parsedUrl.searchParams.get('tjId') || '').toUpperCase();
 
       if (id === 'VIP_MASTER') {
         const vipUser = {
@@ -3559,7 +3559,7 @@ const server = http.createServer(async (req, res) => {
           name: 'VIP Member',
           phone: '9822000000',
           email: 'vip@tradingplatform.com',
-          tradejiniClientId: 'TR2488',
+          clientId: 'VIP-AAA',
           status: 'APPROVED',
           role: 'ADMIN'
         };
@@ -3572,7 +3572,7 @@ const server = http.createServer(async (req, res) => {
       const user = db.find(u => 
         (id && u.id === id) || 
         (phone && phone.length === 10 && u.phone && u.phone.replace(/\D/g, '').slice(-10) === phone) || 
-        (tjId && u.tradejiniClientId && u.tradejiniClientId.toUpperCase() === tjId)
+        (tjId && (u.clientId || u.tradejiniClientId) && (u.clientId || u.tradejiniClientId).toUpperCase() === tjId)
       );
 
       if (!user) {
@@ -3893,7 +3893,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 1. API: Status (Authenticated only; internal broker/clientId details restricted to Admin)
-    if (pathname === '/api/tradejini/status' || pathname === '/api/dhan/status') {
+    if (pathname === '/api/market/status' || pathname === '/api/dhan/status') {
       if (!isRequestAuthenticated(req, parsedUrl)) {
         sendJson(res, 401, { s: 'error', code: 'AUTH_REQUIRED', message: 'Authentication required' });
         return;
@@ -3921,7 +3921,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 1b. API: Manual/Admin Triggered Force Auto-Login & Stale Cache Flush (Admin PIN required)
-    if (pathname === '/api/tradejini/auth-refresh' || pathname === '/api/dhan/auth-refresh' || (pathname === '/api/dhan/refresh' && req.method === 'POST')) {
+    if (pathname === '/api/market/auth-refresh' || pathname === '/api/dhan/auth-refresh' || (pathname === '/api/dhan/refresh' && req.method === 'POST')) {
       if (!isRequestAdmin(req, parsedUrl)) {
         sendJson(res, 403, { s: 'error', message: 'Unauthorized: Admin PIN required' });
         return;
@@ -3955,7 +3955,7 @@ const server = http.createServer(async (req, res) => {
     // SECURITY GATE: Require Authenticated Session for All Data & AAA Endpoints
     // -------------------------------------------------------------------------
     const isProtectedDataApi = (
-      pathname.startsWith('/api/tradejini/') ||
+      pathname.startsWith('/api/market/') ||
       pathname.startsWith('/api/dhan/')
     );
 
@@ -3969,7 +3969,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 2. API: Live Quotes Snapshot (for Watchlist & Header Indices)
-    if (pathname === '/api/tradejini/quotes' || pathname === '/api/dhan/quotes') {
+    if (pathname === '/api/market/quotes' || pathname === '/api/dhan/quotes') {
       const quotes = await getLiveQuotesSnapshot();
       sendJson(res, 200, {
         s: 'ok',
@@ -3980,7 +3980,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 3. API: Live Candles (Accepts interval or resolution: 1, 5, 15, 60, D)
-    if (pathname === '/api/tradejini/candles' || pathname === '/api/dhan/candles') {
+    if (pathname === '/api/market/candles' || pathname === '/api/dhan/candles') {
       const symbol = parsedUrl.searchParams.get('symbol') || 'NIFTY 50';
       const interval = parsedUrl.searchParams.get('interval') || parsedUrl.searchParams.get('resolution') || '5';
       const days = parseInt(parsedUrl.searchParams.get('days') || '30', 10);
@@ -3992,7 +3992,7 @@ const server = http.createServer(async (req, res) => {
     // -------------------------------------------------------------------------
     // API: Real-Time DhanHQ WebSocket Stream (Server-Sent Events)
     // -------------------------------------------------------------------------
-    if (pathname === '/api/tradejini/stream' || pathname === '/api/dhan/stream') {
+    if (pathname === '/api/market/stream' || pathname === '/api/dhan/stream') {
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
@@ -4018,7 +4018,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // API: Dynamic Symbol Subscription to WebSocket
-    if (pathname === '/api/tradejini/subscribe' || pathname === '/api/dhan/subscribe') {
+    if (pathname === '/api/market/subscribe' || pathname === '/api/dhan/subscribe') {
       const sym = (parsedUrl.searchParams.get('symbol') || '').toUpperCase().trim();
       if (sym) {
         dhan.dhanStream.subscribe(sym);
@@ -4029,7 +4029,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // API: Live Stream Status
-    if (pathname === '/api/tradejini/stream-status' || pathname === '/api/dhan/stream-status') {
+    if (pathname === '/api/market/stream-status' || pathname === '/api/dhan/stream-status') {
       sendJson(res, 200, {
         s: 'ok',
         connected: dhan.dhanStream.connected,
@@ -4042,7 +4042,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 4a. API: Available Session Dates for Trade Setup Calendar
-    if (pathname === '/api/tradejini/trade-setup/dates' || pathname === '/api/dhan/trade-setup/dates') {
+    if (pathname === '/api/market/trade-setup/dates' || pathname === '/api/dhan/trade-setup/dates') {
       const dates = getSavedSessionDates();
       sendJson(res, 200, {
         s: 'ok',
@@ -4053,7 +4053,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 4. API: Live / Historical 5-Minute Heikin Ashi Trade Setup Scanner
-    if (pathname === '/api/tradejini/trade-setup' || pathname === '/api/dhan/trade-setup') {
+    if (pathname === '/api/market/trade-setup' || pathname === '/api/dhan/trade-setup') {
       const reqDate = parsedUrl.searchParams.get('date');
       const setupResult = await getTradejiniTradeSetup(reqDate);
       sendJson(res, 200, setupResult);
@@ -4061,7 +4061,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 4b. API: 1-Minute Precision Trade Simulation & Sliced Candle Window
-    if (pathname === '/api/tradejini/simulation' || pathname === '/api/dhan/simulation') {
+    if (pathname === '/api/market/simulation' || pathname === '/api/dhan/simulation') {
       const sigId = parsedUrl.searchParams.get('id');
       const sig = findSignalById(sigId);
       if (!sig) {
@@ -4078,7 +4078,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 4c. API: Downloadable 1-Minute Simulation Dataset (CSV)
-    if (pathname === '/api/tradejini/simulation/export' || pathname === '/api/dhan/simulation/export') {
+    if (pathname === '/api/market/simulation/export' || pathname === '/api/dhan/simulation/export') {
       const sigId = parsedUrl.searchParams.get('id');
       const sig = findSignalById(sigId);
       if (!sig) {
@@ -4104,7 +4104,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 5a. API: Available Session Dates for AAA Daily Screener Calendar
-    if (pathname === '/api/tradejini/screener/dates' || pathname === '/api/dhan/screener/dates') {
+    if (pathname === '/api/market/screener/dates' || pathname === '/api/dhan/screener/dates') {
       const dates = getSavedAaaSessionDates();
       sendJson(res, 200, {
         s: 'ok',
@@ -4115,7 +4115,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 5. API: Daily (1D) AAA Candlestick Reversal Screener
-    if (pathname === '/api/tradejini/screener' || pathname === '/api/dhan/screener') {
+    if (pathname === '/api/market/screener' || pathname === '/api/dhan/screener') {
       const days = parsedUrl.searchParams.get('days') || '1';
       const minTrend = parsedUrl.searchParams.get('minTrend') || '3';
       const reqDate = parsedUrl.searchParams.get('date');

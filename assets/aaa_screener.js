@@ -233,7 +233,7 @@ const AAAScreenerModule = (function () {
     const sel = document.getElementById('aaaDateSelect');
     if (!sel) return;
 
-    fetch('./api/tradejini/screener/dates')
+    fetch('./api/market/screener/dates')
       .then(res => res.ok ? res.json() : null)
       .then(data => {
         if (!data || data.s !== 'ok' || !Array.isArray(data.dates)) return;
@@ -282,7 +282,7 @@ const AAAScreenerModule = (function () {
     const dateParam = selectedDate ? `&date=${encodeURIComponent(selectedDate)}` : '';
 
     // Direct Dynamic Fetch from Live/Historical Daily (1D) Screener API
-    fetch(`./api/tradejini/screener?days=${daysParam}&minTrend=${minTrendParam}${dateParam}`)
+    fetch(`./api/market/screener?days=${daysParam}&minTrend=${minTrendParam}${dateParam}`)
       .then(res => res.ok ? res.json() : null)
       .then(tjData => {
         if (tjData && tjData.s === 'ok' && Array.isArray(tjData.rows)) {
@@ -377,7 +377,7 @@ const AAAScreenerModule = (function () {
       } catch (e) {}
     }
     syms.forEach(sym => {
-      fetch(`./api/tradejini/subscribe?symbol=${encodeURIComponent(sym)}`).catch(() => {});
+      fetch(`./api/market/subscribe?symbol=${encodeURIComponent(sym)}`).catch(() => {});
     });
   }
 
@@ -513,7 +513,7 @@ const AAAScreenerModule = (function () {
     setTimeout(() => drawCandlestickModal(s), 50);
 
     // Fetch full 180-day daily candles so subsequent trading days & today are visible
-    fetch(`./api/tradejini/candles?symbol=${encodeURIComponent(s.symbol)}&interval=D&days=180`)
+    fetch(`./api/market/candles?symbol=${encodeURIComponent(s.symbol)}&interval=D&days=180`)
       .then(res => res.ok ? res.json() : null)
       .then(data => {
         if (data && data.s === 'ok' && Array.isArray(data.candles) && data.candles.length > 0) {

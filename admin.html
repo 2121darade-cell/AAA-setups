@@ -867,7 +867,7 @@
               <th style="width:36px; text-align:center;"><input type="checkbox" id="selectAllPending" onchange="toggleSelectAll('pending', this.checked)"></th>
               <th>Client Name</th>
               <th>Mobile Number</th>
-              <th>Tradejini Client ID</th>
+              <th>Client ID</th>
               <th>Registration Time</th>
               <th>Status</th>
               <th style="text-align:right;">Actions</th>
@@ -899,7 +899,7 @@
               <th style="width:36px; text-align:center;"><input type="checkbox" id="selectAllApproved" onchange="toggleSelectAll('approved', this.checked)"></th>
               <th>Client Name</th>
               <th>Mobile Number</th>
-              <th>Tradejini Client ID</th>
+              <th>Client ID</th>
               <th>Validity / Expiry</th>
               <th>Approval Date</th>
               <th>Status</th>
@@ -918,7 +918,7 @@
       <div class="panel-header">
         <h2><span>👥</span> Registered Clients & Users Directory</h2>
         <div style="display:flex; gap:10px; align-items:center;">
-          <input type="text" id="adminUserSearch" placeholder="🔍 Search name, phone, or Tradejini ID..." style="padding:6px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px; width:260px;" />
+          <input type="text" id="adminUserSearch" placeholder="🔍 Search name, phone, or Client ID..." style="padding:6px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px; width:260px;" />
           <button id="btnExportUsersCsv" style="background:#f1f5f9; border:1px solid #cbd5e1; padding:6px 12px; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer;">
             📥 Export CSV
           </button>
@@ -932,7 +932,7 @@
               <th style="width:36px; text-align:center;"><input type="checkbox" id="selectAllAll" onchange="toggleSelectAll('all', this.checked)"></th>
               <th>Name</th>
               <th>Mobile</th>
-              <th>Tradejini Client ID</th>
+              <th>Client ID</th>
               <th>Role</th>
               <th>Validity / Expiry</th>
               <th>Registration Date</th>
@@ -947,11 +947,11 @@
       </div>
     </div>
 
-    <!-- Panel 3: Tradejini Daily Auto-Login & Real-Time Data Sync Control -->
+    <!-- Panel 3: AAA Live Data Engine — Auto-Login & Data Sync Control -->
     <div class="panel-card" style="border-left: 4px solid #10b981;">
       <div class="panel-header">
         <h2>
-          <span>⚡</span> Tradejini CubePlus API — Daily Auto-Login & Data Sync Control
+          <span>⚡</span> AAA Live Data Engine — Auto-Login & Data Sync Control
           <span id="badgeTjConn" style="background:#10b981; color:#fff; font-size:11px; padding:2px 8px; border-radius:12px; font-weight:700;">Connected</span>
         </h2>
         <button id="btnAdminForceTjAuth" class="btn-approve" style="background:#2563eb; padding:8px 16px; font-size:13px;">
@@ -961,7 +961,7 @@
 
       <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-bottom:18px;">
         <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px;">
-          <div style="font-size:11px; color:#64748b; font-weight:600; text-transform:uppercase;">Tradejini Client Code</div>
+          <div style="font-size:11px; color:#64748b; font-weight:600; text-transform:uppercase;">Engine Client Code</div>
           <div style="font-size:16px; font-weight:800; color:#0f172a; margin-top:4px;" id="adminTjClientCode">TR2488</div>
         </div>
         <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px;">
@@ -1017,7 +1017,7 @@
         <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px; margin-bottom:14px;">
           <div style="font-weight:800; font-size:14px; color:#0f172a;" id="editClientNameDisplay">--</div>
           <div style="font-size:12px; color:#64748b; margin-top:2px;">
-            Phone: <code id="editClientPhoneDisplay" style="font-family:'JetBrains Mono'; font-weight:700; color:#2563eb;">--</code> • Tradejini ID: <code id="editClientTjDisplay" style="font-family:'JetBrains Mono'; font-weight:700; color:#059669;">--</code>
+            Phone: <code id="editClientPhoneDisplay" style="font-family:'JetBrains Mono'; font-weight:700; color:#2563eb;">--</code> • Client ID: <code id="editClientTjDisplay" style="font-family:'JetBrains Mono'; font-weight:700; color:#059669;">--</code>
           </div>
         </div>
 
@@ -1217,7 +1217,7 @@
       document.getElementById('editUserPhone').value = u.phone || '';
       document.getElementById('editClientNameDisplay').textContent = u.name || 'Unnamed Client';
       document.getElementById('editClientPhoneDisplay').textContent = u.phone || '--';
-      document.getElementById('editClientTjDisplay').textContent = u.tradejiniClientId || '--';
+      document.getElementById('editClientTjDisplay').textContent = u.clientId || '--';
       document.getElementById('editAccessStatus').value = u.status || 'APPROVED';
 
       const dateInput = document.getElementById('editAccessExpiryDate');
@@ -1563,7 +1563,7 @@
         const existingIdx = users.findIndex(x => (x.phone && x.phone === u.phone) || (x.id && x.id === u.id));
         if (existingIdx >= 0) {
           users[existingIdx].name = u.name;
-          users[existingIdx].tradejiniClientId = u.tradejiniClientId || users[existingIdx].tradejiniClientId;
+          users[existingIdx].clientId = u.clientId || users[existingIdx].clientId;
           users[existingIdx].status = "PENDING";
           users[existingIdx].date = u.date || new Date().toLocaleString('en-IN');
         } else {
@@ -1572,7 +1572,7 @@
             name: u.name,
             phone: u.phone,
             email: u.email || '',
-            tradejiniClientId: u.tradejiniClientId || '--',
+            clientId: u.clientId || '--',
             role: "USER",
             status: "PENDING",
             date: u.date || new Date().toLocaleString('en-IN'),
@@ -1581,7 +1581,7 @@
         }
         changed = true;
         playPing();
-        showAdminToast(`🔔 New admission request from ${u.name} (${u.tradejiniClientId || u.phone})`, 'success');
+        showAdminToast(`🔔 New admission request from ${u.name} (${u.clientId || u.phone})`, 'success');
       } else if (action === "USER_STATUS_UPDATE" || action === "USER_APPROVE" || action === "USER_REVOKE") {
         const target = users.find(x => (payload.id && x.id === payload.id) || (payload.phone && x.phone === payload.phone));
         if (target) {
@@ -1859,7 +1859,7 @@
                 <td style="text-align:center;"><input type="checkbox" class="cb-user-select" data-user-id="${u.id}" ${isSelected ? 'checked' : ''} onchange="toggleUserSelection('${u.id}', this.checked)"></td>
                 <td><strong>${u.name}</strong><br><small style="color:#64748b;">${u.email || ''}</small></td>
                 <td><code style="font-family:'JetBrains Mono'; color:#2563eb; font-weight:700;">${u.phone}</code></td>
-                <td><span style="background:#eff6ff; color:#1d4ed8; padding:3px 9px; border-radius:5px; font-weight:800; font-family:'JetBrains Mono';">${u.tradejiniClientId || '--'}</span></td>
+                <td><span style="background:#eff6ff; color:#1d4ed8; padding:3px 9px; border-radius:5px; font-weight:800; font-family:'JetBrains Mono';">${u.clientId || '--'}</span></td>
                 <td style="color:#64748b;">${u.date || '--'}</td>
                 <td><span class="badge-status badge-pending">🟡 PENDING</span></td>
                 <td style="text-align:right;">
@@ -1882,7 +1882,7 @@
           listApproved = approvedUsers.filter(u => 
             (u.name && u.name.toLowerCase().includes(approvedSearch)) ||
             (u.phone && u.phone.includes(approvedSearch)) ||
-            (u.tradejiniClientId && u.tradejiniClientId.toLowerCase().includes(approvedSearch))
+            (u.clientId && u.clientId.toLowerCase().includes(approvedSearch))
           );
         }
 
@@ -1900,7 +1900,7 @@
                 <td style="text-align:center;"><input type="checkbox" class="cb-user-select" data-user-id="${u.id}" ${isSelected ? 'checked' : ''} onchange="toggleUserSelection('${u.id}', this.checked)"></td>
                 <td><strong>${u.name}</strong><br><small style="color:#64748b;">${u.email || ''}</small></td>
                 <td><code style="font-family:'JetBrains Mono'; color:#0f172a; font-weight:700;">${u.phone}</code></td>
-                <td><span style="background:#ecfdf5; color:#047857; padding:3px 9px; border-radius:5px; font-weight:800; font-family:'JetBrains Mono'; border:1px solid #a7f3d0;">${u.tradejiniClientId || '--'}</span></td>
+                <td><span style="background:#ecfdf5; color:#047857; padding:3px 9px; border-radius:5px; font-weight:800; font-family:'JetBrains Mono'; border:1px solid #a7f3d0;">${u.clientId || '--'}</span></td>
                 <td>${formatExpiryBadge(u)}</td>
                 <td style="color:#64748b;">${u.date || '--'}</td>
                 <td><span class="badge-status badge-approved">✅ APPROVED</span></td>
@@ -1925,7 +1925,7 @@
           filtered = users.filter(u => 
             (u.name && u.name.toLowerCase().includes(searchVal)) || 
             (u.phone && u.phone.includes(searchVal)) ||
-            (u.tradejiniClientId && u.tradejiniClientId.toLowerCase().includes(searchVal))
+            (u.clientId && u.clientId.toLowerCase().includes(searchVal))
           );
         }
 
@@ -1942,7 +1942,7 @@
               <td style="text-align:center;"><input type="checkbox" class="cb-user-select" data-user-id="${u.id}" ${isSelected ? 'checked' : ''} onchange="toggleUserSelection('${u.id}', this.checked)"></td>
               <td><strong>${u.name}</strong><br><small style="color:#64748b;">${u.email || ''}</small></td>
               <td><code style="font-family:'JetBrains Mono';">${u.phone}</code></td>
-              <td><span style="background:#eff6ff; color:#1d4ed8; padding:2px 7px; border-radius:4px; font-weight:800; font-family:'JetBrains Mono'; font-size:11px;">${u.tradejiniClientId || '--'}</span></td>
+              <td><span style="background:#eff6ff; color:#1d4ed8; padding:2px 7px; border-radius:4px; font-weight:800; font-family:'JetBrains Mono'; font-size:11px;">${u.clientId || '--'}</span></td>
               <td><span style="font-size:11px; font-weight:700; color:#64748b;">${u.role || 'USER'}</span></td>
               <td>${formatExpiryBadge(u)}</td>
               <td style="color:#64748b;">${u.date || '--'}</td>
@@ -1999,7 +1999,7 @@
     // CSV Export
     document.getElementById('btnExportUsersCsv')?.addEventListener('click', () => {
       const users = getUsers();
-      const csv = "Name,Mobile,Tradejini_ID,Role,Status,Validity_Expiry,Expires_Timestamp,Registration_Date\n" + users.map(u => `"${u.name || ''}","${u.phone || ''}","${u.tradejiniClientId || ''}","${u.role || 'USER'}","${u.status || ''}","${u.expiryDate || 'Lifetime'}","${u.expiresAt || ''}","${u.date || ''}"`).join("\n");
+      const csv = "Name,Mobile,Client_ID,Role,Status,Validity_Expiry,Expires_Timestamp,Registration_Date\n" + users.map(u => `"${u.name || ''}","${u.phone || ''}","${u.clientId || ''}","${u.role || 'USER'}","${u.status || ''}","${u.expiryDate || 'Lifetime'}","${u.expiresAt || ''}","${u.date || ''}"`).join("\n");
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -2008,10 +2008,10 @@
       a.click();
     });
 
-    // Tradejini Auto-Login & Real-Time Sync Monitor
-    async function updateAdminTradejiniStatus() {
+    // Live Data Engine Status & Sync Monitor
+    async function updateAdminFeedStatus() {
       try {
-        const res = await fetch('./api/tradejini/status', {
+        const res = await fetch('./api/market/status', {
           headers: { 'x-admin-pin': getAdminPin() }
         });
         if (!res.ok) return;
@@ -2026,8 +2026,8 @@
           badge.textContent = data.connected ? '🟢 Connected (Active)' : '🔴 Disconnected';
           badge.style.background = data.connected ? '#10b981' : '#ef4444';
         }
-        if (elClient) elClient.textContent = data.clientCode || 'TR2488';
-        if (elToday) elToday.textContent = data.todayDate || '19 Oct 2026';
+        if (elClient) elClient.textContent = data.clientCode || 'LIVE';
+        if (elToday) elToday.textContent = data.todayDate || 'Today';
         if (elLogin) elLogin.textContent = data.lastLoginAt || 'Active';
         if (elUniv) elUniv.textContent = `${data.cachedDailyUniverseSize || 189} Stocks`;
       } catch (e) {}
@@ -2039,14 +2039,14 @@
         btnAdminForceTj.disabled = true;
         btnAdminForceTj.innerHTML = '⏳ Auto-login and data sync in progress...';
         try {
-          const res = await fetch('./api/tradejini/auth-refresh', {
+          const res = await fetch('./api/market/auth-refresh', {
             method: 'POST',
             headers: { 'x-admin-pin': getAdminPin() }
           });
           const data = await res.json();
           if (data && data.s === 'ok') {
-            alert(`✅ Tradejini daily auto-login successful!\nAccount: ${data.clientCode}\nDate: ${data.todayDate}\nToken valid until: ${data.tokenExpiresAt}`);
-            updateAdminTradejiniStatus();
+            alert(`✅ Daily auto-login & cache sync successful!\nAccount: ${data.clientCode || 'LIVE'}\nDate: ${data.todayDate}`);
+            updateAdminFeedStatus();
           } else {
             alert(`⚠️ Error: ${data.message || 'Error'}`);
           }
@@ -2061,8 +2061,8 @@
 
     // Start
     checkAuth();
-    updateAdminTradejiniStatus();
-    setInterval(updateAdminTradejiniStatus, 20000);
+    updateAdminFeedStatus();
+    setInterval(updateAdminFeedStatus, 20000);
   </script>
 </body>
 </html>

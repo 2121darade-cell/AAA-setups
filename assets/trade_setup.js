@@ -201,7 +201,7 @@ const TradeSetupModule = (function () {
     const sel = document.getElementById('tsDateSelect');
     if (!sel) return;
 
-    fetch('./api/tradejini/trade-setup/dates')
+    fetch('./api/market/trade-setup/dates')
       .then(res => res.ok ? res.json() : null)
       .then(data => {
         if (!data || data.s !== 'ok' || !Array.isArray(data.dates)) return;
@@ -224,7 +224,7 @@ const TradeSetupModule = (function () {
       .catch(err => console.warn('Failed to load session dates:', err));
   }
 
-  // Scan live 5-Minute Heikin Ashi signals directly from Tradejini CubePlus API
+  // Scan live 5-Minute Heikin Ashi signals directly from AAA Live Market Engine
   function scanStrategy() {
     const isEn = window.I18N && window.I18N.getLang() === 'en';
     const container = document.getElementById('tsSignalsContainer');
@@ -239,15 +239,15 @@ const TradeSetupModule = (function () {
       container.innerHTML = `
         <div class="ts-empty-state" style="padding: 48px 20px; text-align: center;">
           <div class="ts-loading-spinner" style="width: 44px; height: 44px; border: 4px solid #e2e8f0; border-top-color: #2563eb; border-radius: 50%; margin: 0 auto 16px; animation: spin 0.8s linear infinite;"></div>
-          <h3 style="font-size: 16px; font-weight: 700; color: #1e293b; margin-bottom: 6px;">${isEn ? 'Scanning Real 5-Minute Heikin Ashi Setups...' : 'Tradejini CubePlus Live 5-Minute Heikin Ashi स्कॅनिंग चालू आहे...'}</h3>
-          <p style="font-size: 13px; color: #64748b; max-width: 480px; margin: 0 auto;">${isEn ? 'Connecting to live broker feed and computing confirmation candles...' : 'कृपया प्रतीक्षा करा — थेट ब्रोकर डेटाफीडवरून रिअल-टाइम सेटअप तपासले जात आहेत.'}</p>
+          <h3 style="font-size: 16px; font-weight: 700; color: #1e293b; margin-bottom: 6px;">${isEn ? 'Scanning Real 5-Minute Heikin Ashi Setups...' : 'Live 5-Minute Heikin Ashi स्कॅनिंग चालू आहे...'}</h3>
+          <p style="font-size: 13px; color: #64748b; max-width: 480px; margin: 0 auto;">${isEn ? 'Connecting to live data feed and computing confirmation candles...' : 'कृपया प्रतीक्षा करा — रिअल-टाइम सेटअप तपासले जात आहेत.'}</p>
         </div>
       `;
     }
 
     const url = state.selectedDate
-      ? `./api/tradejini/trade-setup?date=${encodeURIComponent(state.selectedDate)}`
-      : './api/tradejini/trade-setup';
+      ? `./api/market/trade-setup?date=${encodeURIComponent(state.selectedDate)}`
+      : './api/market/trade-setup';
 
     fetch(url)
       .then(res => res.ok ? res.json() : null)
@@ -304,7 +304,7 @@ const TradeSetupModule = (function () {
         }
       })
       .catch(err => {
-        console.warn('[TradeSetup] Live Tradejini scan error:', err);
+        console.warn('[TradeSetup] Live market scan error:', err);
         filterAndRenderSignals();
       })
       .finally(() => {
@@ -388,7 +388,7 @@ const TradeSetupModule = (function () {
       } catch (e) {}
     }
     syms.forEach(sym => {
-      fetch(`./api/tradejini/subscribe?symbol=${encodeURIComponent(sym)}`).catch(() => {});
+      fetch(`./api/market/subscribe?symbol=${encodeURIComponent(sym)}`).catch(() => {});
     });
   }
 
@@ -657,7 +657,7 @@ const TradeSetupModule = (function () {
     };
 
     if (!sig.Candles || sig.Candles.length === 0) {
-      fetch(`./api/tradejini/candles?symbol=${encodeURIComponent(sym)}&resolution=5`)
+      fetch(`./api/market/candles?symbol=${encodeURIComponent(sym)}&resolution=5`)
         .then(res => res.ok ? res.json() : null)
         .then(data => {
           if (data && data.s === 'ok' && Array.isArray(data.candles) && data.candles.length > 0) {

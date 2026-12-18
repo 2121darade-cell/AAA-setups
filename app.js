@@ -227,8 +227,8 @@ const AuthEngine = {
     } else if (user.status === 'PENDING') {
       if (btnLogin) btnLogin.style.display = 'inline-flex';
       this.showPendingModal(user);
-      const tjParam = user.tradejiniClientId || '';
-      fetch(`./api/auth/status?id=${encodeURIComponent(user.id || '')}&phone=${encodeURIComponent(user.phone || '')}&tjId=${encodeURIComponent(tjParam)}`)
+      const cidParam = user.clientId || '';
+      fetch(`./api/auth/status?id=${encodeURIComponent(user.id || '')}&phone=${encodeURIComponent(user.phone || '')}&clientId=${encodeURIComponent(cidParam)}`)
         .then(r => r.ok ? r.json() : null)
         .then(data => {
           if (data && data.status === 'APPROVED' && data.user) {
@@ -250,8 +250,8 @@ const AuthEngine = {
         .catch(() => {});
     } else if (user.status === 'APPROVED') {
       // Verify session & issue HttpOnly cookie from backend before unlocking
-      const tjParam = user.tradejiniClientId || '';
-      fetch(`./api/auth/status?id=${encodeURIComponent(user.id || '')}&phone=${encodeURIComponent(user.phone || '')}&tjId=${encodeURIComponent(tjParam)}`)
+      const cidParam = user.clientId || '';
+      fetch(`./api/auth/status?id=${encodeURIComponent(user.id || '')}&phone=${encodeURIComponent(user.phone || '')}&clientId=${encodeURIComponent(cidParam)}`)
         .then(r => r.ok ? r.json() : { status: r.status === 404 ? 'NOT_FOUND' : 'ERROR' })
         .then(data => {
           if (data && data.status === 'APPROVED' && data.user) {
@@ -338,7 +338,7 @@ const AuthEngine = {
     const tjEl = document.getElementById('pendingTjId');
     if (nameEl) nameEl.textContent = user.name || 'Member';
     if (phoneEl) phoneEl.textContent = user.phone || '--';
-    if (tjEl) tjEl.textContent = user.tradejiniClientId || user.tjId || '--';
+    if (tjEl) tjEl.textContent = user.clientId || '--';
     modal.classList.add('active');
 
     // Lock terminal view
@@ -354,8 +354,8 @@ const AuthEngine = {
         try {
           const curr = getCurrentUser();
           if (!curr) return;
-          const tjParam = curr.tradejiniClientId || '';
-          const res = await fetch(`./api/auth/status?id=${encodeURIComponent(curr.id || '')}&phone=${encodeURIComponent(curr.phone || '')}&tjId=${encodeURIComponent(tjParam)}`);
+          const cidParam = curr.clientId || '';
+          const res = await fetch(`./api/auth/status?id=${encodeURIComponent(curr.id || '')}&phone=${encodeURIComponent(curr.phone || '')}&clientId=${encodeURIComponent(cidParam)}`);
           if (res.ok) {
             const data = await res.json();
             if (data && data.status === 'APPROVED' && data.user) {
@@ -367,8 +367,8 @@ const AuthEngine = {
               const isEn = window.I18N && window.I18N.getLang() === 'en';
               showToastNotification(
                 isEn 
-                  ? '🎉 Your Tradejini account has been approved by admin! Welcome to AAA Setup.' 
-                  : '🎉 तुमचे Tradejini खाते ॲडमिनद्वारे मंजूर झाले आहे! पोर्टल सुरु झाले.', 
+                  ? '🎉 Your AAA account has been approved by admin! Welcome to AAA Setup.' 
+                  : '🎉 तुमचे AAA खाते ॲडमिनद्वारे मंजूर झाले आहे! पोर्टल सुरु झाले.', 
                 'success'
               );
             }
@@ -428,7 +428,8 @@ const AuthEngine = {
     }
     if (profName) profName.textContent = user.name || 'Member';
     if (profSub) {
-      const tjPart = user.tradejiniClientId ? `TJ: ${user.tradejiniClientId}` : '';
+      const cid = user.clientId;
+      const tjPart = cid ? `ID: ${cid}` : '';
       const phPart = user.phone ? `📱 ${user.phone}` : '';
       profSub.textContent = [tjPart, phPart].filter(Boolean).join(' • ') || user.email || '';
     }
@@ -471,7 +472,7 @@ const AuthEngine = {
   async handleQuickLogin(loginId, password) {
     if (!loginId || loginId.trim().length === 0) {
       const isEn = window.I18N && window.I18N.getLang() === 'en';
-      showToastNotification(isEn ? 'Please enter your Tradejini Client ID or Mobile Number.' : 'कृपया Tradejini Client ID किंवा मोबाईल नंबर टाका.', 'error');
+      showToastNotification(isEn ? 'Please enter your Client ID or Mobile Number.' : 'कृपया Client ID किंवा मोबाईल नंबर टाका.', 'error');
       return;
     }
 
@@ -509,7 +510,7 @@ const AuthEngine = {
     const db = getUsersDB();
 
     let found = db.find(u => 
-      (u.tradejiniClientId && u.tradejiniClientId.toUpperCase() === clean.toUpperCase()) ||
+      (u.clientId && u.clientId.toUpperCase() === clean.toUpperCase()) ||
       (cleanPhone.length === 10 && u.phone === cleanPhone) ||
       (u.vipKey && u.vipKey.toUpperCase() === clean.toUpperCase()) ||
       (u.email && u.email.toLowerCase() === clean.toLowerCase())
@@ -536,13 +537,13 @@ const AuthEngine = {
     const isEn = window.I18N && window.I18N.getLang() === 'en';
     showToastNotification(
       isEn 
-        ? 'Account not found. Please switch to "Tradejini Onboarding" tab to register.' 
-        : 'हे खाते सापडले नाही. कृपया "Tradejini नवीन नोंदणी" टॅबमधून माहिती भरा.', 
+        ? 'Account not found. Please switch to "Register" tab to sign up.' 
+        : 'हे खाते सापडले नाही. कृपया "नवीन नोंदणी" टॅबमधून माहिती भरा.', 
       'error'
     );
   },
 
-  async handleRegistration(name, email, phone, password, tradejiniClientId) {
+  async handleRegistration(name, email, phone, password, clientIdInput) {
     const isEn = window.I18N && window.I18N.getLang() === 'en';
 
     if (!name || name.trim().length < 2) {
@@ -562,12 +563,12 @@ const AuthEngine = {
       showToastNotification(isEn ? "Please create a password (min 4 characters)." : "कृपया किमान ४ अक्षरी पासवर्ड तयार करा.", "error");
       return;
     }
-    const cleanTj = (tradejiniClientId || '').trim().toUpperCase();
+    const cleanTj = (clientIdInput || '').trim().toUpperCase();
     if (!cleanTj || cleanTj.length < 2) {
       showToastNotification(
         isEn 
-          ? "Please enter your Tradejini Client ID. If you don't have one, please contact our help desk below." 
-          : "कृपया तुमचा Tradejini क्लायंट आयडी प्रविष्ट करा. नसल्यास खालील क्रमांकांवर संपर्क साधा.", 
+          ? "Please enter your Client ID / Member ID." 
+          : "कृपया तुमचा क्लायंट आयडी प्रविष्ट करा.", 
         "error"
       );
       return;
@@ -583,7 +584,7 @@ const AuthEngine = {
           email: email.trim().toLowerCase(),
           phone: cleanPhone,
           password: password.trim(),
-          tradejiniClientId: cleanTj
+          clientId: cleanTj
         })
       });
       const data = await res.json();
@@ -616,7 +617,7 @@ const AuthEngine = {
 
     // Local Storage Fallback
     const db = getUsersDB();
-    let existing = db.find(u => u.phone === cleanPhone || u.email.toLowerCase() === email.toLowerCase() || (u.tradejiniClientId && u.tradejiniClientId.toUpperCase() === cleanTj));
+    let existing = db.find(u => u.phone === cleanPhone || u.email.toLowerCase() === email.toLowerCase() || (u.clientId && u.clientId.toUpperCase() === cleanTj));
 
     if (existing) {
       if (existing.status === 'APPROVED') {
@@ -626,7 +627,7 @@ const AuthEngine = {
         return;
       } else {
         existing.password = password.trim();
-        existing.tradejiniClientId = cleanTj;
+        existing.clientId = cleanTj;
         saveUsersDB(db);
         setCurrentUser(existing);
         this.showPendingModal(existing);
@@ -641,7 +642,7 @@ const AuthEngine = {
       phone: cleanPhone,
       email: email.trim().toLowerCase(),
       password: password.trim(),
-      tradejiniClientId: cleanTj,
+      clientId: cleanTj,
       status: 'PENDING',
       date: new Date().toLocaleDateString('en-IN') + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
       vipKey: vipKey
@@ -763,7 +764,7 @@ const AuthEngine = {
         ? '<span style="background:#ecfdf5; color:#065f46; font-weight:800; padding:2px 8px; border-radius:4px; font-size:11px;">🟢 Approved</span>'
         : '<span style="background:#fffbeb; color:#b45309; font-weight:800; padding:2px 8px; border-radius:4px; font-size:11px;">🟡 Pending</span>';
 
-      const tjBadge = `<span class="badge-tj-id">${u.tradejiniClientId || '--'}</span>`;
+      const tjBadge = `<span class="badge-tj-id">${u.clientId || '--'}</span>`;
 
       return `
         <tr>
@@ -853,7 +854,7 @@ const AuthEngine = {
   },
 
   bindEvents() {
-    // 1. Dual Tab Switching (Login vs Tradejini Onboarding)
+    // 1. Dual Tab Switching (Login vs Registration)
     const tabLogin = document.getElementById('tabBtnLogin');
     const tabRegister = document.getElementById('tabBtnRegister');
     if (tabLogin) tabLogin.addEventListener('click', () => this.showAuthModal('login'));
@@ -884,7 +885,7 @@ const AuthEngine = {
       }
     });
 
-    // 3. Submit Registration (Tradejini Onboarding)
+    // 3. Submit Registration
     const btnSubmitAuth = document.getElementById('btnSubmitAuth');
     const submitRegisterAction = () => {
       const name = document.getElementById('authInputName').value;
@@ -898,7 +899,7 @@ const AuthEngine = {
       btnSubmitAuth.addEventListener('click', submitRegisterAction);
     }
 
-    // Pressing Enter on Tradejini Client ID field automatically triggers submission!
+    // Pressing Enter on Client ID field automatically triggers submission!
     ['authInputName', 'authInputEmail', 'authInputPhone', 'authInputPassword', 'authInputTjClientId'].forEach(id => {
       const el = document.getElementById(id);
       if (el) {
@@ -1180,9 +1181,9 @@ function applyQuoteToUniverse(sym, q) {
   });
 }
 
-async function syncLiveQuotesFromTradejini() {
+async function syncLiveQuotesFromMarket() {
   try {
-    const res = await fetch('./api/tradejini/quotes');
+    const res = await fetch('./api/market/quotes');
     if (!res.ok) return;
     const data = await res.json();
     if (data && data.s === 'ok' && data.quotes) {
@@ -1374,7 +1375,7 @@ function startCandleCountdown() {
 }
 
 function handleCandleRollover() {
-  fetchLiveCandlesFromTradejini(AppState.currentAsset, false);
+  fetchLiveCandlesFromMarket(AppState.currentAsset, false);
 }
 
 // -----------------------------------------------------------------------------
@@ -1705,23 +1706,23 @@ function startLivePoller() {
   initNativeWebSocketStream();
 }
 
-async function updateTradejiniBadge() {
+async function updateDataFeedBadge() {
   const badgeText = document.getElementById('tjLoginBadgeText');
   const badgeDot = document.querySelector('#tjAutoLoginBadge .tj-dot');
   if (!badgeText) return;
   try {
-    const res = await fetch('./api/tradejini/status');
+    const res = await fetch('./api/market/status');
     if (!res.ok) return;
     const data = await res.json();
     if (AppState.wsClient && AppState.wsClient.readyState === WebSocket.OPEN) {
-      badgeText.textContent = 'DhanHQ • Live WS';
+      badgeText.textContent = 'AAA Live • WS';
       if (badgeDot) badgeDot.style.background = '#22c55e';
     } else if (data.connected) {
-      badgeText.textContent = `${data.clientCode || 'TR2488'} • ${data.todayDate || 'Live'}`;
+      badgeText.textContent = `Live • ${data.todayDate || 'Active'}`;
       if (badgeDot) badgeDot.style.background = '#22c55e';
     } else {
       const isEn = window.I18N && window.I18N.getLang() === 'en';
-      badgeText.textContent = isEn ? 'Tradejini Login Required' : 'Tradejini री-लॉगिन आवश्यक';
+      badgeText.textContent = isEn ? 'Feed Reconnecting' : 'फीड री-कनेक्ट होत आहे';
       if (badgeDot) badgeDot.style.background = '#ef4444';
     }
   } catch (e) {
@@ -1729,9 +1730,9 @@ async function updateTradejiniBadge() {
   }
 }
 
-function initTradejiniAutoLoginBadge() {
-  updateTradejiniBadge();
-  setInterval(updateTradejiniBadge, 30000);
+function initDataFeedBadge() {
+  updateDataFeedBadge();
+  setInterval(updateDataFeedBadge, 30000);
 
   const btnRefresh = document.getElementById('btnRefreshTjAuth');
   if (btnRefresh) {
@@ -1739,19 +1740,19 @@ function initTradejiniAutoLoginBadge() {
       e.stopPropagation();
       btnRefresh.style.animation = 'spin 0.8s linear infinite';
       try {
-        const res = await fetch('./api/tradejini/auth-refresh', { method: 'POST' });
+        const res = await fetch('./api/market/auth-refresh', { method: 'POST' });
         const data = await res.json();
         if (data && data.s === 'ok') {
-          showToastNotification(`Tradejini ऑटो-लॉगिन यशस्वी (${data.clientCode}) • आजचा डेटा (${data.todayDate}) रिफ्रेश झाला!`, 'success');
-          updateTradejiniBadge();
+          showToastNotification(`डेटा फीड रिफ्रेश यशस्वी (${data.todayDate || 'Live'})!`, 'success');
+          updateDataFeedBadge();
           if (AppState.currentAsset) {
-            fetchLiveCandlesFromTradejini(AppState.currentAsset, false);
+            fetchLiveCandlesFromMarket(AppState.currentAsset, false);
           }
           if (window.AAAScreenerModule && typeof window.AAAScreenerModule.runScreener === 'function') {
             window.AAAScreenerModule.runScreener();
           }
         } else {
-          showToastNotification(`Tradejini लॉगिन त्रुटी: ${data.message || 'Error'}`, 'error');
+          showToastNotification(`डेटा फीड त्रुटी: ${data.message || 'Error'}`, 'error');
         }
       } catch (err) {
         showToastNotification(`सर्व्हर कनेक्ट त्रुटी: ${err.message}`, 'error');
@@ -1842,7 +1843,7 @@ async function loadMoreHistoryForActiveAsset() {
 
   AppState._isLoadingMoreHistory = true;
   try {
-    const res = await fetch(`./api/tradejini/candles?symbol=${encodeURIComponent(sym)}&interval=${tf}&days=${nextDays}`);
+    const res = await fetch(`./api/market/candles?symbol=${encodeURIComponent(sym)}&interval=${tf}&days=${nextDays}`);
     if (!res.ok) { AppState._isLoadingMoreHistory = false; return; }
     const data = await res.json();
     if (data.s === 'ok' && Array.isArray(data.candles) && data.candles.length > 0) {
@@ -1894,7 +1895,7 @@ async function loadMoreHistoryForActiveAsset() {
   }
 }
 
-async function fetchLiveCandlesFromTradejini(asset, resetZoom = false) {
+async function fetchLiveCandlesFromMarket(asset, resetZoom = false) {
   if (!asset || !asset.symbol) return;
   const sym = asset.symbol;
   const tf = AppState.currentTimeframe;
@@ -1908,7 +1909,7 @@ async function fetchLiveCandlesFromTradejini(asset, resetZoom = false) {
       showChartLoader(sym);
     }
 
-    const res = await fetch(`./api/tradejini/candles?symbol=${encodeURIComponent(sym)}&interval=${tf}&days=${days}`);
+    const res = await fetch(`./api/market/candles?symbol=${encodeURIComponent(sym)}&interval=${tf}&days=${days}`);
     if (!res.ok) {
       hideChartLoader();
       if (!AppState.liveCandles || AppState.liveCandles.length === 0) {
@@ -2930,7 +2931,7 @@ function generateRealisticCandles(basePrice, tf) {
 
 function loadCandlesForActiveAsset() {
   AppState._zoomNeedsReset = true;
-  fetchLiveCandlesFromTradejini(AppState.currentAsset, true);
+  fetchLiveCandlesFromMarket(AppState.currentAsset, true);
 }
 
 function selectStock(symbol) {
@@ -3042,7 +3043,7 @@ function selectStock(symbol) {
       AppState.wsClient.send(JSON.stringify({ type: 'subscribe', symbols: [sym] }));
     } catch (e) {}
   }
-  fetch(`./api/tradejini/subscribe?symbol=${encodeURIComponent(sym)}`)
+  fetch(`./api/market/subscribe?symbol=${encodeURIComponent(sym)}`)
     .then(r => r.json())
     .then(data => {
       if (data && data.quote && data.quote.price > 0) {
@@ -3632,7 +3633,7 @@ function initApplication() {
       AuthEngine._appDataStarted = true;
       startCandleCountdown();
       startLivePoller();
-      initTradejiniAutoLoginBadge();
+      initDataFeedBadge();
       initWatchlistSidebar();
       selectStock("NIFTY 50");
 
