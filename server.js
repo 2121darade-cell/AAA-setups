@@ -1618,16 +1618,21 @@ async function getTradejiniTradeSetup(requestedDate = null) {
       const indices = [];
       for (const idx of CORE_INDICES.slice(0, 4)) {
         const q = liveQuotesMap.get(idx.symbol);
-        if (q) {
+        if (q && q.price > 0) {
           const atm = calculateATM(idx.symbol, q.price);
+          const prevCl = (q.prevClose && q.prevClose > 0) ? q.prevClose : q.price;
+          const chg = q.change != null ? round2(q.change) : round2(q.price - prevCl);
+          const chgPct = q.changePercent != null
+            ? round2(q.changePercent)
+            : (prevCl > 0 ? round2((chg / prevCl) * 100) : 0);
           indices.push({
             Name: idx.symbol,
             Symbol: idx.symbol,
             LTP: q.price,
-            Change: q.change,
-            ChangePercent: q.changePercent,
+            Change: chg,
+            ChangePercent: chgPct,
             Time: q.lastTime,
-            ATM: q.change >= 0 ? atm.ce : atm.pe
+            ATM: chg >= 0 ? atm.ce : atm.pe
           });
         }
       }

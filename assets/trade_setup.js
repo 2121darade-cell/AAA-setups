@@ -319,7 +319,10 @@ const TradeSetupModule = (function () {
     const el = document.getElementById('tsIndicesRibbon');
     if (!el) return;
     el.innerHTML = state.indices.map(idx => {
-      const isUp = idx.Change >= 0;
+      const ltpVal = Number(idx.LTP) || 0;
+      const chgVal = Number(idx.Change) || 0;
+      const chgPctVal = Number(idx.ChangePercent) || 0;
+      const isUp = chgVal >= 0;
       const col = isUp ? 'var(--color-buy)' : 'var(--color-sell)';
       const sign = isUp ? '+' : '';
       return `
@@ -329,8 +332,8 @@ const TradeSetupModule = (function () {
             <div class="ts-index-atm">ATM: ${idx.ATM}</div>
           </div>
           <div class="ts-index-right">
-            <div class="ts-index-ltp" style="color:${col};">₹${idx.LTP.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
-            <div class="ts-index-chg" style="color:${col};">${sign}${idx.Change} (${sign}${idx.ChangePercent}%)</div>
+            <div class="ts-index-ltp" style="color:${col};">₹${ltpVal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+            <div class="ts-index-chg" style="color:${col};">${sign}${chgVal.toFixed(2)} (${sign}${chgPctVal.toFixed(2)}%)</div>
           </div>
         </div>
       `;
