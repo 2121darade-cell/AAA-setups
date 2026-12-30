@@ -1659,7 +1659,9 @@ async function getTradejiniTradeSetup(requestedDate = null) {
           const haCandles = convertToHeikinAshi(cData.candles);
           const n = haCandles.length;
           const liveQuote = liveQuotesMap.get(sym);
-          const ltp = round2(liveQuote ? liveQuote.price : cData.candles[cData.candles.length - 1].close);
+          const isMcxSym = (sym === 'GOLD' || sym === 'CRUDEOIL' || sym === 'CRUDE OIL' || sym === 'SILVER');
+          const useLiveQuote = liveQuote && liveQuote.price > 0 && (isIndianMarketHours() || isMcxSym);
+          const ltp = round2(useLiveQuote ? liveQuote.price : cData.candles[cData.candles.length - 1].close);
 
           // Exclude the currently forming 5-minute bar if its 5-minute window has not closed yet
           const lastBarTs = haCandles[n - 1].Timestamp || 0;
@@ -1931,8 +1933,10 @@ async function getTradejiniTradeSetup(requestedDate = null) {
         }));
       }
 
-      // Live tick pass for all active session signals
+      // Live tick pass for all active session signals (only during regular market hours for NSE/Indices, or MCX up to 23:30 IST)
+      const isEquityMarketLive = isIndianMarketHours();
       for (const [id, sig] of activeSessionSignals.entries()) {
+        if (!isEquityMarketLive && sig.Category !== 'MCX') continue;
         const q = liveQuotesMap.get(sig.Symbol);
         if (q && q.price > 0) {
           sig.LTP = round2(q.price);
@@ -2016,28 +2020,9 @@ async function getTradejiniTradeSetup(requestedDate = null) {
 // Bearish Engulfing, Bullish Engulfing, Bearish Piercing, Bullish Piercing,
 // Morning Star, and Evening Star
 // ============================================================================
-function evaluateDailySignalStatus(type, triggerLevel, sl, tgt1, tgt2, dailyCandles, signalIdx, liveLtp) {
-  // If signal is on the latest bar, there are no future completed daily candles
+function evaluateDailySignalStatus(type, triggerLevel, sl, tgt1, tgt2, dailyCandles, signalIdx, _liveLtp) {
+  // If signal is on the latest bar, there are no future trading sessions yet -> strictly awaiting next day's open
   if (signalIdx >= dailyCandles.length - 1) {
-    if (liveLtp && liveLtp > 0) {
-      if (type === 'BUY') {
-        if (liveLtp >= triggerLevel) {
-          if (liveLtp >= tgt2) return { status: 'TARGET_2_HIT', statusText: '🎯 टार्गेट २ पूर्ण (Live)', resolvedDate: 'Live (Today)', resolvedPrice: liveLtp };
-          if (liveLtp >= tgt1) return { status: 'TARGET_1_HIT', statusText: '✅ टार्गेट १ पूर्ण (Live)', resolvedDate: 'Live (Today)', resolvedPrice: liveLtp };
-          if (liveLtp <= sl) return { status: 'SL_HIT', statusText: '🛑 स्टॉप लॉस हिट (Live)', resolvedDate: 'Live (Today)', resolvedPrice: liveLtp };
-          return { status: 'TRIGGERED', statusText: '🟢 ट्रिगर झाला (Active)' };
-        }
-        if (liveLtp <= sl) return { status: 'EXPIRED', statusText: '⚪ ट्रिगर झाला नाही / रद्द', resolvedDate: 'Live (Today)', resolvedPrice: liveLtp };
-      } else {
-        if (liveLtp <= triggerLevel) {
-          if (liveLtp <= tgt2) return { status: 'TARGET_2_HIT', statusText: '🎯 टार्गेट २ पूर्ण (Live)', resolvedDate: 'Live (Today)', resolvedPrice: liveLtp };
-          if (liveLtp <= tgt1) return { status: 'TARGET_1_HIT', statusText: '✅ टार्गेट १ पूर्ण (Live)', resolvedDate: 'Live (Today)', resolvedPrice: liveLtp };
-          if (liveLtp >= sl) return { status: 'SL_HIT', statusText: '🛑 स्टॉप लॉस हिट (Live)', resolvedDate: 'Live (Today)', resolvedPrice: liveLtp };
-          return { status: 'TRIGGERED', statusText: '🟢 ट्रिगर झाला (Active)' };
-        }
-        if (liveLtp >= sl) return { status: 'EXPIRED', statusText: '⚪ ट्रिगर झाला नाही / रद्द', resolvedDate: 'Live (Today)', resolvedPrice: liveLtp };
-      }
-    }
     return { status: 'AWAITING_TRIGGER', statusText: '⏳ ट्रिगरची प्रतीक्षा (Awaiting Trigger)' };
   }
 
@@ -2147,7 +2132,8 @@ function scanDailyCandlesForAaa(sym, dailyCandles, minTrend = 3, lookbackDays = 
   if (n < minTrend + 2) return [];
 
   const liveQ = liveQuotesMap.get(sym.toUpperCase().trim());
-  const latestClose = round2((liveQ && liveQ.price) ? liveQ.price : dailyCandles[n - 1].close);
+  const isMcxSym = (sym === 'GOLD' || sym === 'CRUDEOIL' || sym === 'CRUDE OIL' || sym === 'SILVER');
+  const latestClose = round2((liveQ && liveQ.price && (isIndianMarketHours() || isMcxSym)) ? liveQ.price : dailyCandles[n - 1].close);
 
   let endIdx = n - 1;
   if (targetEndIdx !== null && typeof targetEndIdx === 'number' && targetEndIdx >= 0 && targetEndIdx < n) {
@@ -2719,11 +2705,14 @@ async function enrichAaaSignalsWithMultiDayCandles(signals) {
       } catch (e) {}
     }
 
+    const isMcxSym = (cleanSym === 'GOLD' || cleanSym === 'CRUDEOIL' || cleanSym === 'CRUDE OIL' || cleanSym === 'SILVER');
     const q = liveQuotesMap.get(cleanSym) || (dhan && dhan.dhanStream && dhan.dhanStream.latestQuotes && dhan.dhanStream.latestQuotes.get(cleanSym));
-    if (q && q.price > 0) {
+    if (q && q.price > 0 && (isIndianMarketHours() || isMcxSym)) {
       s.ltp = round2(q.price);
       if (q.change != null) s.change = round2(q.change);
       if (q.changePercent != null) s.changePercent = round2(q.changePercent);
+    } else if (dailyCandles && dailyCandles.length > 0) {
+      s.ltp = round2(dailyCandles[dailyCandles.length - 1].close);
     }
 
     if (dailyCandles && dailyCandles.length > 0) {
@@ -2860,8 +2849,8 @@ async function enrichAaaSignalsWithMultiDayCandles(signals) {
           }
         }
 
-        // Live check if still pending or active
-        if (s.ltp && s.ltp > 0) {
+        // Live check ONLY for prior-day signals during active market hours (never on today's newly closed bar or post-close ticks)
+        if (sigIdx < dailyCandles.length - 1 && (isIndianMarketHours() || isMcxSym) && s.ltp && s.ltp > 0) {
           if (!isTriggered && !isExpired && finalStatus === 'AWAITING_TRIGGER') {
             if (s.type === 'BUY') {
               if (s.ltp >= s.triggerLevel) {
@@ -2941,8 +2930,8 @@ async function enrichAaaSignalsWithMultiDayCandles(signals) {
 
         s.status = finalStatus;
         s.statusText = finalStatusText;
-        if (resDate) s.resolvedDate = resDate;
-        if (resPrice) s.resolvedPrice = resPrice;
+        s.resolvedDate = resDate || null;
+        s.resolvedPrice = resPrice || null;
       }
     }
   }
